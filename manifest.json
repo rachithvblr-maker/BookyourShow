@@ -1,0 +1,13 @@
+{
+  "background_color": "#020202",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "Bookmyshow",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "BMS",
+  "start_url": "/",
+  "theme_color": "#e10909",
+  "description": "Bookmyshow",
+  "id": "com.bookmyshow.app"
+}
