@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+body{margin:0;background:#0f0f17;color:#eee;font:16px sans-serif;padding:16px}
+h1{color:#f84464;font-size:24px;margin:4px 0 12px}
+input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:5px 0;border-radius:10px;border:1px solid #333;background:#1b1b27;color:#eee}
+button{background:#f84464;border:0;font-weight:bold}
+button.alt{background:#2b2b3b}
+.card{background:#1b1b27;border-radius:12px;padding:12px;margin:8px 0;word-break:break-word}
+.hall{display:flex;gap:10px;align-items:stretch;margin:12px 0}
+.hall.top{flex-direction:column}.hall.bottom{flex-direction:column-reverse}
+.hall.left{flex-direction:row}.hall.right{flex-direction:row-reverse}
+.screen{background:#9ecbff;color:#123;text-align:center;border-radius:6px;padding:4px;font-size:12px;letter-spacing:3px}
+.left .screen,.right .screen{writing-mode:vertical-rl}
+.rows{flex:1;overflow:auto}
+.row{display:flex;justify-content:center;gap:6px;margin:6px 0}
+.seat{width:34px;height:34px;flex:none;padding:0;margin:0;font-size:11px;background:transparent;border:2px solid #3ddc84;color:#3ddc84;border-radius:8px}
+.seat.sel{background:#3ddc84;color:#000}
+.seat.booked{background:#666;border-color:#666;color:#ccc}
+.seat.gap{opacity:.15}
+small{color:#999}
+</style></head><body><h1>Book Your Show</h1><div id="v"></div>
+<script>
+var v=document.getElementById('v'),waiting={},seq=0,S,sel=[],gaps=[],timer;
+var role=localStorage.role,host=localStorage.host||'',pin=localStorage.pin||'',who=localStorage.who||'',ip='';
+function done(n,r){var f=waiting[n];delete waiting[n];if(f)f(r)}
+function enc(o){return Object.keys(o).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(o[k])}).join('&')}
+function call(action,args,cb){
+  var n=++seq;waiting[n]=cb;
+  if(role=='owner')App.local(n,action,enc(args));
+  else{args.pin=pin;App.remote(n,host,action,enc(args))}
+}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
+function val(id){return document.getElementById(id).value.trim()}
+function btn(text,js,cls){return '<button class="'+(cls||'')+'" onclick="'+js+'">'+text+'</button>'}
+function page(html){clearInterval(timer);v.innerHTML=html}
+
+function start(){
+  if(!role)return page('<p>Whose phone is this?</p>'+btn('My theatre (owner)',"setRole('owner')")+btn('Mom / Dad (book tickets)',"setRole('family')",'alt'));
+  if(role=='owner'){ip=App.startServer();return home()}
+  if(!host||!pin)return connect();
+  home();
+}
+function setRole(r){role=localStorage.role=r;start()}
+function connect(msg){
+  page('<p>'+esc(msg||'Ask the owner for these two:')+'</p><input id="h" placeholder="Theatre address, e.g. 192.168.1.5" value="'+esc(host)+'"><input id="p" placeholder="Family PIN" inputmode="numeric" value="'+esc(pin)+'">'+
+    btn('Connect',"host=localStorage.host=val('h');pin=localStorage.pin=val('p');home()")+btn('Change phone type',"localStorage.clear();location.reload()",'alt'));
+}
+function home(){
+  page('<p>Loading...</p>');
+  refresh();timer=setInterval(refresh,3000);
+}
+function refresh(){
+  call('state',{},function(r){
+    if(!document.getElementById('v'))return;
+    if(!r.ok)return connect(r.error);
+    S=r;draw();
+  });
+}
+function booked(){var o={};S.bookings.forEach(function(b){b.seats.split(',').forEach(function(s){o[s]=1})});return o}
+function hall(rows,cols,screen,cell){
+  var h='<div class="hall '+screen+'"><div class="screen">SCREEN</div><div class="rows">';
+  for(var r=0;r<rows;r++){h+='<div class="row">';for(var c=0;c<cols;c++)h+=cell(r,c,r+'-'+c,String.fromCharCode(65+r)+(c+1));h+='</div>'}
+  return h+'</div></div>';
+}
+function label(s){var p=s.split('-');return String.fromCharCode(65+ +p[0])+(+p[1]+1)}
+function price(r){var p=S.prices.split(',');return +p[Math.min(r,p.length-1)]||100}
+function draw(){
+  if(document.activeElement&&document.activeElement.tagName=='INPUT')return;
+  var b=booked(),g=S.gaps.split(',');sel=sel.filter(function(s){return !b[s]});
+  var h='<div class="card"><b>'+esc(S.movie)+'</b><br>'+esc(S.when)+'</div>';
+  h+=hall(S.rows,S.cols,S.screen,function(r,c,id,name){
+    var cls=g.indexOf(id)>=0?'gap':b[id]?'booked':sel.indexOf(id)>=0?'sel':'';
+    return '<button class="seat '+cls+'" '+(cls=='gap'||cls=='booked'?'disabled':'onclick="pick(\''+id+'\')"')+'>'+name+'</button>';
+  });
+  var total=sel.reduce(function(t,s){return t+price(+s.split('-')[0])},0);
+  h+='<small>'+Array.from({length:S.rows},function(_,r){return 'Row '+String.fromCharCode(65+r)+': ₹'+price(r)}).join(' · ')+'</small>';
+  h+='<input id="n" placeholder="Your name" value="'+esc(who)+'" oninput="who=localStorage.who=this.value">';
+  h+=btn(sel.length?'Book '+sel.map(label).join(', ')+' · ₹'+total:'Pick a seat','book()');
+  S.bookings.forEach(function(x){
+    if(role!='owner'&&x.name!=who.trim())return;
+    h+='<div class="card">'+esc(x.name)+' · '+x.seats.split(',').map(label).join(', ')+' · ₹'+x.amount+'<br><small>'+(x.status=='PAID'?'Paid ✅':x.utr?'Says paid, ref '+esc(x.utr):'Payment pending')+'</small>';
+    if(role=='owner')h+=(x.status=='PAID'?'':btn('Money received in Junio',"act('paid','"+x.id+"')"))+btn('Cancel booking',"confirm('Cancel this booking?')&&act('release','"+x.id+"')",'alt');
+    else if(x.status!='PAID')h+=btn('Pay ₹'+x.amount,"payScreen('"+x.id+"',"+x.amount+")");
+    h+='</div>';
+  });
+  if(role=='owner')h+='<div class="card">Family connects to: <b>'+esc(ip)+'</b><br>PIN: <b>'+esc(S.pin)+'</b></div>'+btn('Set up theatre','setup()','alt')+btn('New show (clear seats)',"confirm('Clear all bookings?')&&act('newshow','')",'alt');
+  else h+=btn('Connection settings','connect()','alt');
+  v.innerHTML=h;
+}
+function pick(id){document.activeElement.blur();var i=sel.indexOf(id);if(i<0)sel.push(id);else sel.splice(i,1);draw()}
+function act(a,id){call(a,{id:id},function(r){if(!r.ok)alert(r.error);refresh()})}
+function book(){
+  if(!sel.length)return;
+  call('book',{name:who.trim(),seats:sel.join(',')},function(r){
+    if(!r.ok){alert(r.error);return refresh()}
+    sel=[];
+    if(role=='owner')return refresh();
+    S.upi=r.upi;payScreen(r.id,r.amount);
+  });
+}
+function payScreen(id,amount){
+  page('<div class="card">Seats are booked. Now pay <b>₹'+amount+'</b> to<br><b>'+esc(S.upi)+'</b></div>'+
+    btn('Open UPI app','App.pay(S.upi,\''+amount+'\',\'Tickets\')')+
+    btn('Copy UPI ID','copy()','alt')+
+    '<input id="u" placeholder="After paying: UPI reference number" inputmode="numeric">'+
+    btn('I have paid',"call('utr',{id:'"+id+"',utr:val('u')||'not given'},function(r){if(!r.ok)alert(r.error);home()})")+
+    btn('Pay later','home()','alt'));
+}
+function copy(){var t=document.createElement('textarea');t.value=S.upi;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();alert('UPI ID copied')}
+function setup(){
+  gaps=S.gaps?S.gaps.split(','):[];
+  var f=function(id,l,x){return '<small>'+l+'</small><input id="'+id+'" value="'+esc(x)+'">'};
+  page(f('movie','Movie',S.movie)+f('when','Show time',S.when)+f('upi','Your Junio UPI ID (number@junio)',S.upi)+
+   '<small>Screen position</small><select id="screen">'+['top','bottom','left','right'].map(function(o){return '<option'+(o==S.screen?' selected':'')+'>'+o+'</option>'}).join('')+'</select>'+
+   f('rows','Rows (1-10)',S.rows)+f('cols','Seats per row (1-12)',S.cols)+f('prices','Price per row, ₹ (e.g. 150,100,80)',S.prices)+f('pin','Family PIN',S.pin)+
+   btn('Preview seats','preview()','alt')+'<div id="pv"></div>'+btn('Save','saveSetup()')+btn('Back','home()','alt'));
+  preview();
+}
+function preview(){
+  document.getElementById('pv').innerHTML='<small>Tap a seat to remove it or bring it back</small>'+hall(Math.min(10,+val('rows')||1),Math.min(12,+val('cols')||1),val('screen'),function(r,c,id,name){
+    return '<button class="seat '+(gaps.indexOf(id)>=0?'gap':'')+'" onclick="gap(\''+id+'\')">'+name+'</button>'});
+}
+function gap(id){var i=gaps.indexOf(id);if(i<0)gaps.push(id);else gaps.splice(i,1);preview()}
+function saveSetup(){
+  var o={gaps:gaps.join(',')};['movie','when','upi','screen','rows','cols','prices','pin'].forEach(function(k){o[k]=val(k)});
+  call('setup',o,function(r){if(!r.ok)return alert(r.error);home()});
+}
+start();
+</script></body></html>
