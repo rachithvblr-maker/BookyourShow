@@ -29,8 +29,18 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> web.evaluateJavascript("done(" + n + "," + json + ")", null));
     }
 
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        String text = Scanner.result(request, result, data);
+        if (text != null) web.evaluateJavascript("onScan(" + JSONObject.quote(text) + ")", null);
+    }
+
     class Bridge {
         @JavascriptInterface public boolean isAdmin() { return getPackageName().endsWith(".studio"); }
+
+        @JavascriptInterface public void scan() {
+            runOnUiThread(() -> Scanner.start(MainActivity.this));
+        }
 
         @JavascriptInterface public void send(int n, String url, String form) {
             new Thread(() -> {
