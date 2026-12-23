@@ -145,7 +145,7 @@ function book(){
 }
 function payScreen(id,amount){
   page('<div class="card">Your seats are booked. Now pay exactly <b>₹'+amount+'</b> (fixed ticket price) to<br><b>'+esc(S.upi)+'</b></div>'+
-    btn('Open UPI app','App.pay(S.upi,\''+amount+'\',\'Tickets\')')+btn('Copy UPI ID','copy()','alt')+
+    btn('Copy UPI ID','copy()')+'<div class="card">1. Copy the UPI ID.<br>2. Open your UPI app and choose Pay to UPI ID.<br>3. Paste it, enter ₹'+amount+' and pay.<br>4. Come back here and tap I have paid.</div>'+
     '<input id="u" placeholder="After paying: UPI reference number" inputmode="numeric">'+
     btn('I have paid',"call('utr',{id:'"+id+"',utr:val('u')||'not given'},function(r){if(!r.ok)alert(r.error);watch()})")+
     btn('Pay later','watch()','alt'));
