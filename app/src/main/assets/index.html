@@ -130,7 +130,7 @@ function book(){
   });
 }
 function payScreen(id,amount){
-  page('<div class="card">Your seats are booked. Now pay <b>₹'+amount+'</b> to<br><b>'+esc(S.upi)+'</b></div>'+
+  page('<div class="card">Your seats are booked. Now pay exactly <b>₹'+amount+'</b> (fixed ticket price) to<br><b>'+esc(S.upi)+'</b></div>'+
     btn('Open UPI app','App.pay(S.upi,\''+amount+'\',\'Tickets\')')+btn('Copy UPI ID','copy()','alt')+
     '<input id="u" placeholder="After paying: UPI reference number" inputmode="numeric">'+
     btn('I have paid',"call('utr',{id:'"+id+"',utr:val('u')||'not given'},function(r){if(!r.ok)alert(r.error);watch()})")+
@@ -235,7 +235,7 @@ function listView(){
   if(!S.bookings.length)h+='<div class="card">No bookings yet.</div>';
   S.bookings.forEach(function(x){
     h+='<div class="card">'+esc(x.name)+' · '+labels(x.seats.split(','))+' · ₹'+x.amount+'<br><small>'+(x.status=='PAID'?'Paid ✅':x.utr?'Says paid, ref '+esc(x.utr):'Payment pending')+'</small>'+
-      (x.status=='PAID'?'':btn('Money received',"act('paid','"+x.id+"')"))+btn('Cancel booking',"confirm('Cancel this booking?')&&act('release','"+x.id+"')",'alt')+'</div>';
+      (x.status=='PAID'?'':btn('Received exactly ₹'+x.amount,"confirm('Check Junio. Did exactly ₹"+x.amount+" arrive?')&&act('paid','"+x.id+"')"))+btn('Cancel booking',"confirm('Cancel this booking?')&&act('release','"+x.id+"')",'alt')+'</div>';
   });
   v.innerHTML=h+btn('New show (clear all bookings)',"confirm('Clear all bookings?')&&act('newshow','')",'alt');
 }

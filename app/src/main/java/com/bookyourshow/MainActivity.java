@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void pay(String upi, String amount, String note) {
             Uri u = new Uri.Builder().scheme("upi").authority("pay").appendQueryParameter("pa", upi)
-                    .appendQueryParameter("pn", "Book Your Show").appendQueryParameter("am", amount)
+                    .appendQueryParameter("pn", "Book Your Show").appendQueryParameter("am", amount + ".00")
                     .appendQueryParameter("cu", "INR").appendQueryParameter("tn", note).build();
             runOnUiThread(() -> {
                 try { startActivity(Intent.createChooser(new Intent(Intent.ACTION_VIEW, u), "Pay with")); }
