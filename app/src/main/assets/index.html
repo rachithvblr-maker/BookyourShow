@@ -13,6 +13,7 @@ button.alt{background:#2a2537}
 .poster{background:linear-gradient(135deg,#5b1a46,#1d1638);text-align:center;padding:22px}
 .poster h2{margin:6px 0;font-size:28px;font-family:serif}
 small{color:#a89fb8}
+.pr{display:flex;align-items:center;gap:10px}.pr span{flex:1}.pr input{width:45%}
 .hall{position:relative;width:100%;aspect-ratio:8/10;margin:12px 0;padding:0}
 .stage{position:absolute;left:9%;right:9%;top:9%;bottom:9%}
 .screen{position:absolute;background:linear-gradient(#e8f4ff,#8fc4ff);color:#123;border-radius:8px;font-size:11px;letter-spacing:4px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 24px #8fc4ff99;touch-action:none}
@@ -143,7 +144,7 @@ function open_(t){
   call('state',{},function(r){S=r;edit=parse(r.seats);screenPos=r.screen;({show:showView,seats:seatView,list:listView,test:testView})[t]()});
   if(t=='list')timer=setInterval(function(){call('state',{},function(r){S=r;listView()})},3000);
 }
-function tabs(){return '<div class="tabs">'+[['show','Show'],['seats','Seats'],['list','Bookings'],['test','Test']].map(function(t){
+function tabs(){return '<div class="tabs">'+[['show','Show'],['seats','Seats & Price'],['list','Bookings'],['test','Test']].map(function(t){
   return btn(t[1],"open_('"+t[0]+"')",tab==t[0]?'':'alt')}).join('')+'</div>'}
 function showView(){
   v.innerHTML=tabs()+field('movie','Movie name',S.movie)+field('when','Show time',S.when)+field('upi','UPI ID for payments',S.upi)+field('pin','Theatre PIN',S.pin,'inputmode="numeric"')+
@@ -154,7 +155,7 @@ function saveShow(){
 }
 function seatView(){
   v.innerHTML=tabs()+'<div class="tools"><div class="tool" id="add">＋ Drag a new seat</div><div class="tool bin" id="bin">🗑 Drop to remove</div></div>'+
-    '<small>Drag seats or the screen to move them. Tap a seat to set its price.</small>'+hall(edit,screenPos,function(){return ''},true)+'<div id="pp"></div>';
+    '<small>Drag seats or the screen to move them. Set prices below the hall.</small>'+hall(edit,screenPos,function(){return ''},true)+prices();
   $('add').onpointerdown=function(e){dragNew(e)};
   $('screen').onpointerdown=dragScreen;
   [].forEach.call(document.querySelectorAll('#stage .seat'),function(el){el.onpointerdown=function(e){dragSeat(e,el)}});
@@ -184,13 +185,13 @@ function dragNew(e){
 function dragSeat(e,el){
   var s=edit.filter(function(x){return x.id==el.dataset.id})[0],sx=e.clientX,sy=e.clientY,g,moved=false;
   drag(e,function(ev){
-    if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<8)return;
+    if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<16)return;
     if(!moved){moved=true;g=ghost(ev);el.style.opacity=.3}
     move(g,ev);
   },function(ev,cancel){
     if(g)g.remove();el.style.opacity=1;
     if(cancel)return;
-    if(!moved)return priceBox(s);
+    if(!moved)return focusPrice(s.id);
     if(over(ev,'bin')){edit.splice(edit.indexOf(s),1);return saveLayout()}
     var c=cellAt(ev);if(!c)return;
     var other=at(c,s);if(other){other.x=s.x;other.y=s.y}
@@ -204,19 +205,29 @@ function dragScreen(e){
     screenPos=Object.keys(d).sort(function(a,b){return d[a]-d[b]})[0];$('screen').className='screen '+screenPos;
   },function(){saveLayout()});
 }
-function priceBox(s){
-  $('pp').innerHTML='<div class="card">'+field('price','Price for seat '+names(edit)[s.id]+' (₹)',s.price,'type="number" inputmode="numeric"')+
-    btn('Set price',"setPrice('"+s.id+"',false)")+btn('Use for every seat',"setPrice('"+s.id+"',true)",'alt')+'</div>';
-  $('pp').scrollIntoView();
+function prices(){
+  var n=names(edit),list=edit.slice().sort(function(a,b){return a.y-b.y||a.x-b.x});
+  return '<div class="card"><b>Ticket prices (₹)</b>'+
+    list.map(function(s){return '<label class="pr"><span>Seat '+n[s.id]+'</span><input class="price" data-id="'+s.id+'" type="number" inputmode="numeric" min="0" value="'+s.price+'"></label>'}).join('')+
+    btn('Save prices','savePrices()')+
+    '<label class="pr"><span>Same for all</span><input id="all" type="number" inputmode="numeric" min="0"></label>'+btn('Apply to every seat','allPrices()','alt')+'</div>';
 }
-function setPrice(id,all){
-  var p=Math.floor(+val('price'));if(!(p>=0&&p<=999999))return alert('Enter a price');
-  edit.forEach(function(s){if(all||s.id==id)s.price=p});saveLayout();
+function focusPrice(id){var i=document.querySelector('.price[data-id="'+id+'"]');if(i){i.scrollIntoView({block:'center'});i.focus();i.select()}}
+function okPrice(t){return /^\d{1,6}$/.test(t.trim())}
+function savePrices(){
+  var boxes=[].slice.call(document.querySelectorAll('.price'));
+  if(!boxes.every(function(i){return okPrice(i.value)}))return alert('Enter a price for every seat');
+  boxes.forEach(function(i){edit.forEach(function(s){if(s.id==i.dataset.id)s.price=+i.value})});
+  saveLayout('Prices saved');
 }
-function saveLayout(){
+function allPrices(){
+  if(!okPrice($('all').value))return alert('Enter a price');
+  var p=+val('all');edit.forEach(function(s){s.price=p});saveLayout('Prices saved');
+}
+function saveLayout(msg){
   call('layout',{seats:edit.map(function(s){return[s.id,s.x,s.y,s.price].join(':')}).join(';'),screen:screenPos},function(r){
     if(!r.ok){alert(r.error);return open_('seats')}
-    S=r;edit=parse(r.seats);if(tab=='seats')seatView();
+    S=r;edit=parse(r.seats);if(tab=='seats')seatView();if(msg)alert(msg);
   });
 }
 function listView(){
