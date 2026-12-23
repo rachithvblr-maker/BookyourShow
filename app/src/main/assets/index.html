@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<html><head><title>Book Your Show</title><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Book Your Show"><link rel="apple-touch-icon" href="icon.png"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:radial-gradient(120% 60% at 50% 0,#3a1430 0,#0b0b12 70%) fixed #0b0b12;color:#f2eef4;font:16px sans-serif;padding:16px 16px 40px}
@@ -44,6 +44,17 @@ small{color:#a89fb8}
 </style></head><body>
 <div id="intro" onclick="this.remove()"><div class="beam"></div></div>
 <header id="head"></header><div id="v"></div>
+<script>
+// In a browser (iPhone) there is no Android bridge, so provide a guest-only one.
+if(!window.App)window.App={
+  isAdmin:function(){return false},
+  send:function(n,url,form){
+    fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form})
+      .then(function(r){return r.json()}).then(function(j){done(n,j)},function(){done(n,{ok:false,offline:true,error:"Can't reach the theatre. Check your internet and try again."})});
+  },
+  pay:function(upi,amount,note){location.href='upi://pay?pa='+encodeURIComponent(upi)+'&pn=Book%20Your%20Show&am='+amount+'.00&cu=INR&tn='+encodeURIComponent(note)}
+};
+</script>
 <script src="config.js"></script>
 <script>
 var LOGO='<svg viewBox="22 30 64 48"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ff5c6c"/><stop offset="1" stop-color="#c02c7a"/></linearGradient></defs><path fill="url(#g)" d="M28 36h52a4 4 0 014 4v8a6 6 0 000 12v8a4 4 0 01-4 4H28a4 4 0 01-4-4v-8a6 6 0 000-12v-8a4 4 0 014-4z"/><path fill="#fff" d="M47 44l19 10-19 10z"/></svg>';
@@ -139,7 +150,7 @@ function payScreen(id,amount){
     btn('I have paid',"call('utr',{id:'"+id+"',utr:val('u')||'not given'},function(r){if(!r.ok)alert(r.error);watch()})")+
     btn('Pay later','watch()','alt'));
 }
-function copy(){var t=document.createElement('textarea');t.value=S.upi;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();alert('UPI ID copied')}
+function copy(){var t=document.createElement('textarea');t.value=S.upi;document.body.appendChild(t);t.select();t.setSelectionRange(0,99999);document.execCommand('copy');t.remove();alert('UPI ID copied')}
 
 /* ---------- studio ---------- */
 function open_(t){
