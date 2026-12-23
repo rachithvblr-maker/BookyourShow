@@ -44,11 +44,12 @@ small{color:#a89fb8}
 </style></head><body>
 <div id="intro" onclick="this.remove()"><div class="beam"></div></div>
 <header id="head"></header><div id="v"></div>
+<script src="config.js"></script>
 <script>
 var LOGO='<svg viewBox="22 30 64 48"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ff5c6c"/><stop offset="1" stop-color="#c02c7a"/></linearGradient></defs><path fill="url(#g)" d="M28 36h52a4 4 0 014 4v8a6 6 0 000 12v8a4 4 0 01-4 4H28a4 4 0 01-4-4v-8a6 6 0 000-12v-8a4 4 0 014-4z"/><path fill="#fff" d="M47 44l19 10-19 10z"/></svg>';
 var $=function(i){return document.getElementById(i)},v=$('v');
 var admin=App.isAdmin(),waiting={},seq=0,S,sel=[],timer,tab='show',edit,screenPos,gen=0;
-var host=localStorage.host||'',pin=localStorage.pin||'',who=localStorage.who||'',ip='';
+var link=SERVER_URL||localStorage.link||'',pin=localStorage.pin||'',pass=localStorage.pass||'',who=localStorage.who||'',saves=0,busy=false;
 
 $('intro').insertAdjacentHTML('beforeend',LOGO+'<h1>Book Your Show</h1><p>'+(admin?'STUDIO':'YOUR HOME CINEMA')+'</p>');
 setTimeout(function(){var i=$('intro');if(i){i.style.opacity=0;setTimeout(function(){i.remove()},500)}},3200);
@@ -58,10 +59,9 @@ function done(n,r){var f=waiting[n];delete waiting[n];if(f)f(r)}
 function enc(o){return Object.keys(o).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(o[k])}).join('&')}
 function call(action,args,cb){
   var n=++seq;waiting[n]=cb;
-  if(admin)App.local(n,action,enc(args));
-  else{args.pin=pin;App.remote(n,host,action,enc(args))}
+  args.action=action;if(admin)args.password=pass;else args.pin=pin;
+  App.send(n,link,enc(args));
 }
-function find(cb){var n=++seq;waiting[n]=cb;App.find(n)}
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
 function val(id){return $(id).value.trim()}
 function btn(text,js,cls){return '<button class="'+(cls||'')+'" onclick="'+js+'">'+text+'</button>'}
@@ -89,24 +89,27 @@ function poster(){return '<div class="card poster"><small>NOW SHOWING</small><h2
 function pick(id){document.activeElement.blur();var i=sel.indexOf(id);if(i<0)sel.push(id);else sel.splice(i,1);admin?testView():draw()}
 
 /* ---------- guest ---------- */
+function linkField(){return SERVER_URL?'':field('l','Theatre link',link)}
+function saveLink(){if(!SERVER_URL)link=localStorage.link=val('l')}
 function connect(msg){
-  page('<div class="card">'+esc(msg||'Welcome! Enter the theatre PIN to continue.')+'</div>'+
-    field('p','Theatre PIN',pin,'inputmode="numeric"')+field('h','Theatre address (leave empty to find it automatically)',host)+btn('Enter','enter()'));
+  page('<div class="card">'+esc(msg||(admin?'Sign in to your theatre.':'Welcome! Enter the theatre PIN to continue.'))+'</div>'+
+    (admin?'<small>Admin password</small><input id="p" type="password" value="'+esc(pass)+'">':field('p','Theatre PIN',pin,'inputmode="numeric"'))+
+    linkField()+btn('Enter','enter()'));
 }
 function enter(){
-  pin=localStorage.pin=val('p');var typed=val('h');
-  page('<div class="card">Finding the theatre…</div>');
-  if(typed){host=localStorage.host=typed;return watch()}
-  find(function(a){if(!a)return connect('No theatre found. Join the same Wi-Fi and try again.');host=localStorage.host=a;watch()});
+  saveLink();
+  if(admin)pass=localStorage.pass=val('p');else pin=localStorage.pin=val('p');
+  if(!link)return connect('Paste the theatre link.');
+  admin?open_('show'):watch();
 }
-function watch(){page('<div class="card">Loading…</div>');S=null;refresh();timer=setInterval(refresh,3000)}
+function watch(){page('<div class="card">Loading…</div>');S=null;busy=false;refresh();timer=setInterval(refresh,8000)}
 function refresh(){
-  var g=gen;
+  var g=gen;if(busy||document.hidden)return;busy=true;
   call('state',{},function(r){
-    if(g!=gen)return;
+    if(g!=gen)return;busy=false;
     if(r.ok){S=r;return draw()}
-    if(r.error=='Wrong PIN')return connect(r.error);
-    find(function(a){if(g!=gen)return;if(a&&a!=host){host=localStorage.host=a;return}connect(r.error)});
+    if(r.offline&&S)return;
+    connect(r.error);
   });
 }
 function draw(){
@@ -120,7 +123,7 @@ function draw(){
     h+='<div class="card">🎟 '+labels(x.seats.split(','))+' · ₹'+x.amount+'<br><small>'+(x.status=='PAID'?'Paid ✅':x.utr?'Waiting for confirmation':'Payment pending')+'</small>'+
       (x.status=='PAID'?'':btn('Pay ₹'+x.amount,"payScreen('"+x.id+"',"+x.amount+")"))+'</div>';
   });
-  v.innerHTML=h+btn('Connection settings','connect()','alt');
+  v.innerHTML=h+btn('Change PIN or link','connect()','alt');
 }
 function book(){
   if(!sel.length)return;
@@ -140,15 +143,19 @@ function copy(){var t=document.createElement('textarea');t.value=S.upi;document.
 
 /* ---------- studio ---------- */
 function open_(t){
-  tab=t;sel=[];page('');
-  call('state',{},function(r){S=r;edit=parse(r.seats);screenPos=r.screen;({show:showView,seats:seatView,list:listView,test:testView})[t]()});
-  if(t=='list')timer=setInterval(function(){call('state',{},function(r){S=r;listView()})},3000);
+  tab=t;sel=[];page(tabs()+'<div class="card">Loading…</div>');var g=gen;
+  call('state',{},function(r){
+    if(g!=gen)return;
+    if(!r.ok)return connect(r.error);
+    S=r;edit=parse(r.seats);screenPos=r.screen;({show:showView,seats:seatView,list:listView,test:testView})[t]();
+    if(t=='list')timer=setInterval(function(){if(!document.hidden)call('state',{},function(r){if(g==gen&&r.ok){S=r;listView()}})},8000);
+  });
 }
 function tabs(){return '<div class="tabs">'+[['show','Show'],['seats','Seats & Price'],['list','Bookings'],['test','Test']].map(function(t){
   return btn(t[1],"open_('"+t[0]+"')",tab==t[0]?'':'alt')}).join('')+'</div>'}
 function showView(){
   v.innerHTML=tabs()+field('movie','Movie name',S.movie)+field('when','Show time',S.when)+field('upi','UPI ID for payments',S.upi)+field('pin','Theatre PIN',S.pin,'inputmode="numeric"')+
-    btn('Save and update all phones','saveShow()')+'<div class="card"><small>Keep this app open so other phones can connect.<br>Address: '+esc(ip)+'</small></div>';
+    btn('Save and update all phones','saveShow()')+'<div class="card"><small>Guests only need the theatre PIN, on Wi-Fi or mobile data.</small></div>'+btn('Sign-in settings','connect()','alt');
 }
 function saveShow(){
   call('show',{movie:val('movie'),when:val('when'),upi:val('upi'),pin:val('pin')},function(r){if(!r.ok)return alert(r.error);S=r;alert('Saved. Other phones update in a few seconds.')});
@@ -225,9 +232,12 @@ function allPrices(){
   var p=+val('all');edit.forEach(function(s){s.price=p});saveLayout('Prices saved');
 }
 function saveLayout(msg){
+  var mine=++saves;
+  if(tab=='seats')seatView();
   call('layout',{seats:edit.map(function(s){return[s.id,s.x,s.y,s.price].join(':')}).join(';'),screen:screenPos},function(r){
     if(!r.ok){alert(r.error);return open_('seats')}
-    S=r;edit=parse(r.seats);if(tab=='seats')seatView();if(msg)alert(msg);
+    if(mine!=saves)return;
+    S=r;if(msg)alert(msg);
   });
 }
 function listView(){
@@ -245,5 +255,5 @@ function testView(){
     btn(sel.length?labels(sel)+' · ₹'+total():'Pick a seat','');
 }
 
-if(admin){ip=App.startServer();open_('show')}else if(pin)watch();else connect();
+if(!link||!(admin?pass:pin))connect();else if(admin)open_('show');else watch();
 </script></body></html>
