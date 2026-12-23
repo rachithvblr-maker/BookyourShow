@@ -2,6 +2,11 @@ plugins { id 'com.android.application' }
 android {
   namespace 'com.bookyourshow'
   compileSdk 34
-  defaultConfig { applicationId 'com.bookyourshow'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+  defaultConfig { applicationId 'com.bookyourshow'; minSdk 26; targetSdk 34; versionCode 2; versionName '2.0' }
+  flavorDimensions 'kind'
+  productFlavors {
+    guest { dimension 'kind' }
+    studio { dimension 'kind'; applicationIdSuffix '.studio' }
+  }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

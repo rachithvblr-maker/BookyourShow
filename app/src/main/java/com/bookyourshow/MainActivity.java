@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         store = new Store(new File(getFilesDir(), "show.properties"));
         web = new WebView(this);
+        web.setBackgroundColor(0xFF0B0B12);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setWebChromeClient(new WebChromeClient());
@@ -36,8 +37,17 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> web.evaluateJavascript("done(" + n + "," + json + ")", null));
     }
 
+    private boolean admin() { return getPackageName().endsWith(".studio"); }
+
     class Bridge {
+        @JavascriptInterface public boolean isAdmin() { return admin(); }
+
+        @JavascriptInterface public void find(int n) {
+            new Thread(() -> reply(n, Store.q(Server.find()))).start();
+        }
+
         @JavascriptInterface public synchronized String startServer() {
+            if (!admin()) return "";
             try { if (server == null) server = new Server(store); }
             catch (IOException e) { return "Could not start"; }
             runOnUiThread(() -> getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
@@ -45,6 +55,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void local(int n, String action, String form) {
+            if (!admin()) return;
             try { reply(n, store.handle(action, Server.parse(form), true)); }
             catch (Exception e) { reply(n, Store.error("Something went wrong")); }
         }
@@ -62,7 +73,7 @@ public class MainActivity extends Activity {
                     }
                     reply(n, out.toString("UTF-8"));
                 } catch (Exception e) {
-                    reply(n, Store.error("Can't reach the theatre phone. Same Wi-Fi? App open?"));
+                    reply(n, Store.error("Can't reach the theatre. Check the Wi-Fi and that the theatre is open."));
                 }
             }).start();
         }

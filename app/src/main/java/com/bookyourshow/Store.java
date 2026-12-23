@@ -3,7 +3,7 @@ package com.bookyourshow;
 import java.io.*;
 import java.util.*;
 
-/** All booking data. Lives only on the owner's phone. */
+/** All booking data. Kept on the Studio phone. */
 public class Store {
     private final File file;
     private final Properties p = new Properties();
@@ -22,40 +22,78 @@ public class Store {
         if (!tmp.renameTo(file)) throw new RuntimeException("Could not save");
     }
 
-    public synchronized String handle(String action, Map<String, String> a, boolean owner) {
-        if (!owner && !get("pin", "1234").equals(a.get("pin"))) return error("Wrong family PIN");
+    public synchronized String handle(String action, Map<String, String> a, boolean admin) {
+        if (!admin && !get("pin", "1234").equals(a.get("pin"))) return error("Wrong PIN");
         switch (action) {
-            case "state": return state(owner);
+            case "state": return state(admin);
             case "book": return book(a);
             case "utr": return update(a.get("id"), "utr", a.get("utr"));
-            case "setup":
-                if (!owner) break;
-                int rows = clamp(a.get("rows"), 1, 10), cols = clamp(a.get("cols"), 1, 12);
-                if (hasBookings() && (rows != num("rows", 3) || cols != num("cols", 4) || !get("gaps", "").equals(a.getOrDefault("gaps", ""))))
-                    return error("Tap 'New show' before changing the seats");
-                for (String k : new String[]{"movie", "when", "upi", "screen", "prices", "gaps", "pin"}) p.setProperty(k, a.getOrDefault(k, "").trim());
-                p.setProperty("rows", "" + rows); p.setProperty("cols", "" + cols);
+            case "show":
+                if (!admin) break;
+                for (String k : new String[]{"movie", "when", "upi", "pin"}) p.setProperty(k, a.getOrDefault(k, "").trim());
                 save(); return state(true);
+            case "layout":
+                if (!admin) break;
+                return layout(a.getOrDefault("seats", ""), a.getOrDefault("screen", "top"));
             case "paid":
-                if (!owner) break;
+                if (!admin) break;
                 return update(a.get("id"), "status", "PAID");
             case "release":
-                if (!owner) break;
+                if (!admin) break;
                 p.keySet().removeIf(k -> ((String) k).startsWith("b." + a.get("id") + "."));
                 save(); return state(true);
             case "newshow":
-                if (!owner) break;
+                if (!admin) break;
                 p.keySet().removeIf(k -> ((String) k).startsWith("b."));
                 save(); return state(true);
         }
         return error("Not allowed");
     }
 
-    private static int clamp(String s, int lo, int hi) {
-        try { return Math.max(lo, Math.min(hi, Integer.parseInt(s.trim()))); } catch (Exception e) { return lo; }
+    /** Seats are stored as "id:x:y:price;..." on a grid of COLS x ROWS. */
+    private static final int COLS = 8, ROWS = 10;
+    private static final String DEFAULT_SEATS = "1:2:2:100;2:3:2:100;3:4:2:100;4:5:2:100";
+
+    private Map<String, int[]> seats(String layout) {
+        Map<String, int[]> m = new LinkedHashMap<>();
+        for (String s : layout.split(";")) {
+            if (!s.matches("\\d{1,4}:\\d:\\d:\\d{1,6}")) continue;
+            String[] f = s.split(":");
+            int x = Integer.parseInt(f[1]), y = Integer.parseInt(f[2]);
+            if (x < COLS && y < ROWS) m.put(f[0], new int[]{x, y, Integer.parseInt(f[3])});
+        }
+        return m;
     }
 
-    private boolean hasBookings() { return !ids().isEmpty(); }
+    private Set<String> taken() {
+        Set<String> taken = new HashSet<>();
+        for (String id : ids()) taken.addAll(Arrays.asList(get("b." + id + ".seats", "").split(",")));
+        return taken;
+    }
+
+    private String layout(String layout, String screen) {
+        if (!seats(layout).keySet().containsAll(taken())) return error("A booked seat can't be removed. Cancel its booking first.");
+        p.setProperty("seats", layout);
+        p.setProperty("screen", screen);
+        save(); return state(true);
+    }
+
+    private String book(Map<String, String> a) {
+        String name = a.getOrDefault("name", "").trim(), chosen = a.getOrDefault("seats", "");
+        if (name.isEmpty() || chosen.isEmpty()) return error("Enter your name and pick a seat");
+        Map<String, int[]> all = seats(get("seats", DEFAULT_SEATS));
+        Set<String> taken = taken();
+        int total = 0;
+        for (String s : chosen.split(",")) {
+            if (!all.containsKey(s) || !taken.add(s)) return error("That seat is not available");
+            total += all.get(s)[2];
+        }
+        String id = "" + System.currentTimeMillis(), k = "b." + id + ".";
+        p.setProperty(k + "name", name); p.setProperty(k + "seats", chosen);
+        p.setProperty(k + "amount", "" + total); p.setProperty(k + "status", "PENDING");
+        save();
+        return "{\"ok\":true,\"id\":" + q(id) + ",\"amount\":" + total + ",\"upi\":" + q(get("upi", "")) + "}";
+    }
 
     private List<String> ids() {
         List<String> out = new ArrayList<>();
@@ -64,42 +102,18 @@ public class Store {
         return out;
     }
 
-    private int price(int row) {
-        String[] parts = get("prices", "100").split(",");
-        try { return Integer.parseInt(parts[Math.min(row, parts.length - 1)].trim()); } catch (Exception e) { return 100; }
-    }
-
-    private String book(Map<String, String> a) {
-        String name = a.getOrDefault("name", "").trim(), seats = a.getOrDefault("seats", "");
-        if (name.isEmpty() || seats.isEmpty()) return error("Enter your name and pick a seat");
-        Set<String> taken = new HashSet<>(Arrays.asList(get("gaps", "").split(",")));
-        for (String id : ids()) taken.addAll(Arrays.asList(get("b." + id + ".seats", "").split(",")));
-        int total = 0;
-        for (String s : seats.split(",")) {
-            if (!s.matches("\\d{1,2}-\\d{1,2}")) return error("Bad seat");
-            int r = Integer.parseInt(s.split("-")[0]), c = Integer.parseInt(s.split("-")[1]);
-            if (r >= num("rows", 3) || c >= num("cols", 4) || !taken.add(s)) return error("That seat was just taken");
-            total += price(r);
-        }
-        String id = "" + System.currentTimeMillis(), k = "b." + id + ".";
-        p.setProperty(k + "name", name); p.setProperty(k + "seats", seats);
-        p.setProperty(k + "amount", "" + total); p.setProperty(k + "status", "PENDING");
-        save();
-        return "{\"ok\":true,\"id\":" + q(id) + ",\"amount\":" + total + ",\"upi\":" + q(get("upi", "")) + "}";
-    }
-
     private String update(String id, String field, String value) {
         if (!p.containsKey("b." + id + ".seats") || value == null) return error("Booking not found");
         p.setProperty("b." + id + "." + field, value); save();
         return "{\"ok\":true}";
     }
 
-    private String state(boolean owner) {
+    private String state(boolean admin) {
         StringBuilder s = new StringBuilder("{\"ok\":true");
-        String[][] d = {{"movie", "Movie Night"}, {"when", "Tonight 8 PM"}, {"upi", ""}, {"screen", "top"}, {"prices", "100"}, {"gaps", ""}};
+        String[][] d = {{"movie", "Movie Night"}, {"when", "Tonight 8 PM"}, {"upi", ""}, {"screen", "top"}, {"seats", DEFAULT_SEATS}};
         for (String[] f : d) s.append(",\"").append(f[0]).append("\":").append(q(get(f[0], f[1])));
-        if (owner) s.append(",\"pin\":").append(q(get("pin", "1234")));
-        s.append(",\"rows\":").append(num("rows", 3)).append(",\"cols\":").append(num("cols", 4)).append(",\"bookings\":[");
+        if (admin) s.append(",\"pin\":").append(q(get("pin", "1234")));
+        s.append(",\"bookings\":[");
         String sep = "";
         for (String id : ids()) {
             s.append(sep).append("{\"id\":").append(q(id));

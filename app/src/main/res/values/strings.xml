@@ -1,0 +1,7 @@
+<resources>
+  <string name="app_name">Book Your Show</string>
+  <color name="icon_bg">#F84464</color>
+  <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@android:color/black</item>
+  </style>
+</resources>

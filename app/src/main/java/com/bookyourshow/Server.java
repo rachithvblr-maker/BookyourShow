@@ -8,10 +8,24 @@ import java.util.*;
 /** Tiny home Wi-Fi server: POST /action with a form body. */
 public class Server implements Closeable {
     public static final int PORT = 8765;
+    public static final int FIND_PORT = 8766;
     private final ServerSocket socket;
+    private final DatagramSocket finder;
 
     public Server(Store store) throws IOException {
         socket = new ServerSocket(PORT);
+        finder = new DatagramSocket(FIND_PORT);
+        new Thread(() -> {
+            byte[] buf = new byte[16];
+            while (!finder.isClosed()) {
+                try {
+                    DatagramPacket in = new DatagramPacket(buf, buf.length);
+                    finder.receive(in);
+                    if (new String(buf, 0, in.getLength(), "UTF-8").equals("BYS?"))
+                        finder.send(new DatagramPacket("BYS!".getBytes("UTF-8"), 4, in.getSocketAddress()));
+                } catch (IOException ignored) {}
+            }
+        }).start();
         new Thread(() -> {
             while (!socket.isClosed()) {
                 try { Socket c = socket.accept(); new Thread(() -> serve(c, store)).start(); }
@@ -54,6 +68,26 @@ public class Server implements Closeable {
         return m;
     }
 
+    /** Looks for the Studio phone on this Wi-Fi. Returns "" if none answers. */
+    public static String find() {
+        try (DatagramSocket s = new DatagramSocket()) {
+            s.setBroadcast(true);
+            s.setSoTimeout(2500);
+            List<InetAddress> targets = new ArrayList<>();
+            targets.add(InetAddress.getByName("255.255.255.255"));
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces()))
+                for (InterfaceAddress a : n.getInterfaceAddresses())
+                    if (a.getBroadcast() != null) targets.add(a.getBroadcast());
+            for (InetAddress t : targets)
+                try { s.send(new DatagramPacket("BYS?".getBytes("UTF-8"), 4, t, FIND_PORT)); } catch (IOException ignored) {}
+            byte[] buf = new byte[16];
+            DatagramPacket in = new DatagramPacket(buf, buf.length);
+            s.receive(in);
+            if (new String(buf, 0, in.getLength(), "UTF-8").equals("BYS!")) return in.getAddress().getHostAddress();
+        } catch (IOException ignored) {}
+        return "";
+    }
+
     public static String address() {
         try {
             for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces()))
@@ -64,5 +98,5 @@ public class Server implements Closeable {
         return "No Wi-Fi";
     }
 
-    @Override public void close() throws IOException { socket.close(); }
+    @Override public void close() throws IOException { finder.close(); socket.close(); }
 }
