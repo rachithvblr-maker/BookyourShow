@@ -36,7 +36,9 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
-        @JavascriptInterface public boolean isAdmin() { return getPackageName().endsWith(".studio"); }
+        @JavascriptInterface public boolean isAdmin() { return getPackageName().endsWith(".studio") || isGate(); }
+
+        @JavascriptInterface public boolean isGate() { return getPackageName().endsWith(".gate"); }
 
         @JavascriptInterface public void scan() {
             runOnUiThread(() -> Scanner.start(MainActivity.this));

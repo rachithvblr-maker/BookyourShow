@@ -36,6 +36,7 @@ small{color:#a89fb8}
 .art{flex:0 0 74px;height:104px;border-radius:12px;background:linear-gradient(135deg,#f84464,#3a1430);color:#fff;font:bold 38px serif;display:flex;align-items:center;justify-content:center}
 .ticket .mid{border-top:2px dashed #ccc;padding:14px}.ticket .big{font-size:24px;margin:4px 0}.ticket small{color:#666}
 .ticket .foot{background:#f3f1f5;padding:12px 16px;display:flex;justify-content:space-between;font-weight:bold}
+.art{background-size:cover;background-position:center}.poster .art{width:150px;height:220px;margin:12px auto}
 .ok{background:#12532f;font-size:20px}.no{background:#6e1426;font-size:20px}
 #intro{position:fixed;inset:0;z-index:20;background:#07060b;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;transition:opacity .5s}
 #intro:before,#intro:after{content:"";position:absolute;top:0;bottom:0;width:51%;z-index:3;background:repeating-linear-gradient(90deg,#7a0f2b 0,#b51d40 18px,#5c0a1f 36px);animation:open 1.3s .2s cubic-bezier(.7,0,.3,1) forwards}
@@ -67,12 +68,12 @@ if(!window.App)window.App={
 <script>
 var LOGO='<svg viewBox="22 30 64 48"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ff5c6c"/><stop offset="1" stop-color="#c02c7a"/></linearGradient></defs><path fill="url(#g)" d="M28 36h52a4 4 0 014 4v8a6 6 0 000 12v8a4 4 0 01-4 4H28a4 4 0 01-4-4v-8a6 6 0 000-12v-8a4 4 0 014-4z"/><path fill="#fff" d="M47 44l19 10-19 10z"/></svg>';
 var $=function(i){return document.getElementById(i)},v=$('v');
-var admin=App.isAdmin(),waiting={},seq=0,S,sel=[],timer,tab='show',edit,screenPos,gen=0;
+var admin=App.isAdmin(),gate=!!(App.isGate&&App.isGate()),waiting={},seq=0,S,sel=[],timer,tab='show',edit,screenPos,gen=0;
 var link=SERVER_URL||localStorage.link||'',pin=localStorage.pin||'',pass=localStorage.pass||'',who=localStorage.who||'',saves=0,busy=false;
 
-$('intro').insertAdjacentHTML('beforeend',LOGO+'<h1>Book Your Show</h1><p>'+(admin?'STUDIO':'YOUR HOME CINEMA')+'</p>');
+$('intro').insertAdjacentHTML('beforeend',LOGO+'<h1>Book Your Show</h1><p>'+(gate?'TICKET SCANNER':admin?'STUDIO':'YOUR HOME CINEMA')+'</p>');
 setTimeout(function(){var i=$('intro');if(i){i.style.opacity=0;setTimeout(function(){i.remove()},500)}},3200);
-$('head').innerHTML=LOGO.replace('<svg','<svg width="40" height="30"')+'<b>'+(admin?'BYS Studio':'Book Your Show')+'</b>';
+$('head').innerHTML=LOGO.replace('<svg','<svg width="40" height="30"')+'<b>'+(gate?'BYS Scanner':admin?'BYS Studio':'Book Your Show')+'</b>';
 
 function done(n,r){var f=waiting[n];delete waiting[n];if(f)f(r)}
 function enc(o){return Object.keys(o).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(o[k])}).join('&')}
@@ -105,20 +106,41 @@ function hall(list,screen,cls,editing){
 function side(x){return String(x).split('|')[0]}
 function screenName(){return String(S.screen).split('|')[1]||'Screen 1'}
 function isIn(b){return /\|IN$/.test(b.utr)}
+function isExpired(b){return /\|X$/.test(b.utr)}
+function mark(x,flag,cb){call('utr',{id:x.id,utr:x.utr.replace(/(\|IN|\|X)+$/,'').slice(0,36)+flag},cb)}
+function art(){
+  var m=S.movie,c=localStorage['art:'+m];
+  if(c===undefined)findArt(m);
+  return '<div class="art" data-m="'+esc(m)+'"'+(c?' style="background-image:url('+esc(c)+');color:transparent"':'')+'>'+esc(m.charAt(0).toUpperCase())+'</div>';
+}
+var looking={};
+function findArt(m){
+  if(looking[m])return;looking[m]=1;
+  fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=5&prop=pageimages&piprop=thumbnail&pithumbsize=500&pilicense=any&gsrsearch='+encodeURIComponent(m+' film'))
+    .then(function(r){return r.json()}).then(function(j){
+      var pages=Object.values((j.query||{}).pages||{}).sort(function(a,b){return a.index-b.index}),key=m.toLowerCase().replace(/\W/g,'');
+      var hit=pages.filter(function(p){return p.thumbnail&&p.title.toLowerCase().replace(/\W/g,'').indexOf(key)==0})[0];
+      var u=hit?hit.thumbnail.source:'';
+      if(!/^https:\/\/upload\.wikimedia\.org\/[^'"()\s\\]+$/.test(u))u='';
+      if(!u){delete looking[m];return}
+      localStorage['art:'+m]=u;
+      [].forEach.call(document.querySelectorAll('.art'),function(e){if(e.dataset.m==m){e.style.backgroundImage='url('+u+')';e.style.color='transparent'}});
+    }).catch(function(){delete looking[m]});
+}
 function ref(id){return (+id).toString(36).toUpperCase()}
 function payQr(amount){return qrSvg('upi://pay?pa='+encodeURIComponent(S.upi).replace('%40','@')+'&pn=Book%20Your%20Show&am='+amount+'.00&cu=INR&tn=Tickets')}
 function ticket(x){
   var ids=x.seats.split(','),paid=x.status=='PAID';
-  return '<div class="ticket"><div class="top"><div class="art">'+esc(S.movie.charAt(0).toUpperCase())+'</div><div><h3>'+esc(S.movie)+'</h3>'+esc(S.when)+'<br><small>Book Your Show Home Cinema</small></div></div>'+
+  return '<div class="ticket"><div class="top">'+art()+'<div><h3>'+esc(S.movie)+'</h3>'+esc(S.when)+'<br><small>Book Your Show Home Cinema</small></div></div>'+
     '<div class="mid"><small>'+ids.length+' Ticket(s)</small><div class="big">'+esc(screenName().toUpperCase())+'</div>'+labels(ids)+
-    (paid?qrSvg('BYS:'+x.id)+'<small>Show this at the door</small>':'<p><b>Payment pending</b><br><small>Your entry QR appears once payment is confirmed.</small></p>')+
-    '<p><b>BOOKING ID: '+ref(x.id)+'</b><br><small>'+esc(x.name)+(isIn(x)?' · Entered':'')+'</small></p></div>'+
+    (isExpired(x)?'<p><b>⛔ Ticket expired</b></p>':isIn(x)?'<p><b>✔ Ticket used</b></p>':paid?qrSvg('BYS:'+x.id)+'<small>Paid and approved. Show this at the door.</small>':'<p><b>Payment pending</b><br><small>Your entry QR appears once payment is confirmed.</small></p>')+
+    '<p><b>BOOKING ID: '+ref(x.id)+'</b><br><small>'+esc(x.name)+'</small></p></div>'+
     '<div class="foot"><span>Total Amount</span><span>₹'+x.amount+'</span></div></div>';
 }
 function booked(){var o={};S.bookings.forEach(function(b){b.seats.split(',').forEach(function(s){o[s]=1})});return o}
 function total(){return parse(S.seats).reduce(function(t,s){return t+(sel.indexOf(s.id)>=0?s.price:0)},0)}
 function labels(ids){var n=names(parse(S.seats));return ids.map(function(i){return n[i]}).join(', ')}
-function poster(){return '<div class="card poster"><small>NOW SHOWING</small><h2>'+esc(S.movie)+'</h2>'+esc(S.when)+'</div>'}
+function poster(){return '<div class="card poster"><small>NOW SHOWING</small>'+art()+'<h2>'+esc(S.movie)+'</h2>'+esc(S.when)+'</div>'}
 function pick(id){document.activeElement.blur();var i=sel.indexOf(id);if(i<0)sel.push(id);else sel.splice(i,1);admin?testView():draw()}
 
 /* ---------- guest ---------- */
@@ -133,7 +155,7 @@ function enter(){
   saveLink();
   if(admin)pass=localStorage.pass=val('p');else pin=localStorage.pin=val('p');
   if(!link)return connect('Paste the theatre link.');
-  admin?open_('show'):watch();
+  start();
 }
 function watch(){page('<div class="card">Loading…</div>');S=null;busy=false;refresh();timer=setInterval(refresh,8000)}
 function refresh(){
@@ -153,7 +175,7 @@ function draw(){
   h+=btn(sel.length?'Book '+labels(sel)+' · ₹'+total():'Pick a seat','book()');
   S.bookings.forEach(function(x){
     if(x.name!=who.trim())return;
-    h+=ticket(x)+(x.status=='PAID'?'':btn('Pay ₹'+x.amount,"payScreen('"+x.id+"',"+x.amount+")"));
+    h+=ticket(x)+(x.status=='PAID'||isExpired(x)?'':btn('Pay ₹'+x.amount,"payScreen('"+x.id+"',"+x.amount+")"));
   });
   v.innerHTML=h+btn('Change PIN or link','connect()','alt');
 }
@@ -280,9 +302,10 @@ function listView(){
   var h=tabs()+poster();
   if(!S.bookings.length)h+='<div class="card">No bookings yet.</div>';
   S.bookings.forEach(function(x){
-    h+='<div class="card">'+esc(x.name)+' · '+labels(x.seats.split(','))+' · ₹'+x.amount+'<br><small>'+(x.status=='PAID'?'Paid ✅'+(isIn(x)?' · Entered':''):x.utr?'Says paid, ref '+esc(x.utr):'Payment pending')+'</small>'+
-      (x.status=='PAID'?'':btn('Show payment QR',"qrScreen('"+x.id+"')",'alt'))+
-      (x.status=='PAID'?'':btn('Received exactly ₹'+x.amount,"confirm('Check Junio. Did exactly ₹"+x.amount+" arrive?')&&act('paid','"+x.id+"')"))+btn('Cancel booking',"confirm('Cancel this booking?')&&act('release','"+x.id+"')",'alt')+'</div>';
+    h+='<div class="card">'+esc(x.name)+' · '+labels(x.seats.split(','))+' · ₹'+x.amount+'<br><small>'+(isExpired(x)?'Expired ⛔':x.status=='PAID'?'Paid ✅'+(isIn(x)?' · Used':''):x.utr?'Says paid, ref '+esc(x.utr):'Payment pending')+'</small><br><small>Booking ID '+ref(x.id)+'</small>'+
+      (isExpired(x)?'':btn('Expire ticket',"expire('"+x.id+"')",'alt'))+
+      (x.status=='PAID'||isExpired(x)?'':btn('Show payment QR',"qrScreen('"+x.id+"')",'alt'))+
+      (x.status=='PAID'||isExpired(x)?'':btn('Received exactly ₹'+x.amount,"confirm('Check Junio. Did exactly ₹"+x.amount+" arrive?')&&act('paid','"+x.id+"')"))+btn('Cancel booking',"confirm('Cancel this booking?')&&act('release','"+x.id+"')",'alt')+'</div>';
   });
   v.innerHTML=h+btn('New show (clear all bookings)',"confirm('Clear all bookings?')&&act('newshow','')",'alt');
 }
@@ -291,21 +314,49 @@ function qrScreen(id){
   var x=S.bookings.filter(function(b){return b.id==id})[0];
   page('<div class="card" style="text-align:center">'+esc(x.name)+' · scan to pay <b>₹'+x.amount+'</b>'+payQr(x.amount)+'</div>'+btn('Back',"open_('list')",'alt'));
 }
-function scanView(result){v.innerHTML=tabs()+(result||'<div class="card">Scan the QR on a guest\'s ticket to let them in.</div>')+btn('Scan ticket','scanning=true;App.scan()')}
+function entry(){return '<input id="bid" placeholder="Or type the booking ID" autocapitalize="characters">'+btn('Check booking ID','byId()','alt')}
+function scanView(result){
+  var keep=$('bid')?$('bid').value:'';
+  v.innerHTML=(gate?'':tabs())+(result||'<div class="card">Scan the QR on a ticket to check it.</div>')+btn('Scan ticket','scanning=true;App.scan()')+entry()+(gate?btn('Sign-in settings','connect()','alt'):'');
+  if(!result)$('bid').value=keep;
+}
 function verdict(cls,text){scanView('<div class="card '+cls+'">'+text+'</div>')}
 function onScan(text){
   scanning=false;hiddenAt=0;
   var m=/^BYS:(\d+)$/.exec(text);if(!m)return verdict('no','❌ Not a Book Your Show ticket');
-  verdict('','Checking…');
+  check(function(b){return b.id==m[1]});
+}
+function byId(){var t=val('bid').toUpperCase();if(t)check(function(b){return ref(b.id)==t})}
+function info(x){return '<br>Seats <b>'+labels(x.seats.split(','))+'</b><br>'+esc(x.name)+' · ₹'+x.amount+'<br>Booking ID '+ref(x.id)}
+var busyCheck=false;
+function check(match){
+  if(busyCheck)return;busyCheck=true;verdict('','Checking…');
   call('state',{},function(r){
-    if(!r.ok)return verdict('no',esc(r.error));S=r;
-    var x=r.bookings.filter(function(b){return b.id==m[1]})[0];
-    if(!x)return verdict('no','❌ Booking cancelled or from an old show');
-    var who_=esc(x.name)+'<br>Seats '+labels(x.seats.split(','))+' · ₹'+x.amount;
-    if(x.status!='PAID')return verdict('no','❌ Not paid yet<br>'+who_);
-    if(isIn(x))return verdict('no','❌ Ticket already used<br>'+who_);
-    call('utr',{id:x.id,utr:x.utr.slice(0,36)+'|IN'},function(r2){
-      if(!r2.ok)return verdict('no',esc(r2.error));verdict('ok','✅ Let them in<br>'+who_);
+    if(!r.ok){busyCheck=false;return verdict('no',esc(r.error))}
+    S=r;var x=r.bookings.filter(match)[0];
+    var out=function(cls,t,more){busyCheck=false;verdict(cls,t+(x?info(x):'')+(more||''))};
+    if(!x)return out('no','❌ Invalid: cancelled or from an old show');
+    var kill=btn('Expire this ticket',"expire('"+x.id+"')",'alt');
+    if(isExpired(x))return out('no','⛔ EXPIRED');
+    if(isIn(x))return out('no','❌ ALREADY USED',kill);
+    if(x.status!='PAID')return out('no','❌ NOT PAID',btn('Received exactly ₹'+x.amount,"approve('"+x.id+"')")+kill);
+    mark(x,'|IN',function(r2){
+      if(!r2.ok)return out('no',esc(r2.error));out('ok','✅ PAID AND APPROVED. Let them in',kill);
+    });
+  });
+}
+function approve(id){
+  if(!confirm('Check Junio. Did the exact amount arrive?'))return;
+  call('paid',{id:id},function(r){if(!r.ok)return alert(r.error);check(function(b){return b.id==id})});
+}
+function expire(id){
+  if(!confirm('Expire this ticket? It cannot be used again.'))return;
+  call('state',{},function(r){
+    var x=r.ok&&r.bookings.filter(function(b){return b.id==id})[0];
+    if(!x)return alert(r.error||'Booking not found');
+    mark(x,'|X',function(r2){
+      if(!r2.ok)return alert(r2.error);
+      if(tab=='list'&&!gate)open_('list');else verdict('no','⛔ EXPIRED'+info(x));
     });
   });
 }
@@ -313,7 +364,13 @@ function lock(){
   page('<div class="card">🔒 BYS Studio is locked.</div><input id="lk" type="password" inputmode="numeric" placeholder="App password">'+btn('Unlock','unlock()'));
 }
 function unlock(){if(val('lk')!='123456')return alert('Wrong password');start()}
-function start(){if(!link||!(admin?pass:pin))connect();else if(admin)open_('show');else watch()}
+function start(){
+  if(!link||!(admin?pass:pin))return connect();
+  if(!admin)return watch();
+  if(!gate)return open_('show');
+  page('<div class="card">Loading…</div>');
+  call('state',{},function(r){if(!r.ok)return connect(r.error);S=r;scanView()});
+}
 var hiddenAt=0,scanning=false;
 document.addEventListener('visibilitychange',function(){
   if(!admin)return;

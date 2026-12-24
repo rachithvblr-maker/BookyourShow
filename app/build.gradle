@@ -2,15 +2,18 @@ plugins { id 'com.android.application' }
 android {
   namespace 'com.bookyourshow'
   compileSdk 34
-  defaultConfig { applicationId 'com.bookyourshow'; minSdk 26; targetSdk 34; versionCode 3; versionName '3.0' }
+  defaultConfig { applicationId 'com.bookyourshow'; minSdk 26; targetSdk 34; versionCode 4; versionName '4.0' }
   flavorDimensions 'kind'
   productFlavors {
     guest { dimension 'kind' }
     studio { dimension 'kind'; applicationIdSuffix '.studio' }
+    gate { dimension 'kind'; applicationIdSuffix '.gate' }
   }
+  sourceSets { gate { java.srcDirs = ['src/studio/java'] } }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
 dependencies {
   studioImplementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+  gateImplementation 'com.journeyapps:zxing-android-embedded:4.3.0'
 }
