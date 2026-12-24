@@ -1,6 +1,8 @@
 package com.bookyourshow;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -12,6 +14,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private PermissionRequest cameraRequest;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -19,7 +22,16 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(0xFF0B0B12);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest r) {
+                runOnUiThread(() -> {
+                    if (!java.util.Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) { r.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { allow(r); return; }
+                    cameraRequest = r;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, 1);
+                });
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "App");
         web.loadUrl("file:///android_asset/index.html");
         setContentView(web);
@@ -29,10 +41,15 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> web.evaluateJavascript("done(" + n + "," + json + ")", null));
     }
 
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        String text = Scanner.result(request, result, data);
-        if (text != null) web.evaluateJavascript("onScan(" + JSONObject.quote(text) + ")", null);
+    private void allow(PermissionRequest r) {
+        r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (cameraRequest == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) allow(cameraRequest);
+        else cameraRequest.deny();
+        cameraRequest = null;
     }
 
     class Bridge {
@@ -40,9 +57,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public boolean isGate() { return getPackageName().endsWith(".gate"); }
 
-        @JavascriptInterface public void scan() {
-            runOnUiThread(() -> Scanner.start(MainActivity.this));
-        }
+        @JavascriptInterface public String decode(String image) { return Scanner.decode(image); }
 
         @JavascriptInterface public void send(int n, String url, String form) {
             new Thread(() -> {

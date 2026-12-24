@@ -38,6 +38,27 @@ small{color:#a89fb8}
 .ticket .foot{background:#f3f1f5;padding:12px 16px;display:flex;justify-content:space-between;font-weight:bold}
 .art{background-size:cover;background-position:center}.poster .art{width:150px;height:220px;margin:12px auto}
 .ok{background:#12532f;font-size:20px}.no{background:#6e1426;font-size:20px}
+#cam{position:fixed;inset:0;z-index:15;background:#000;color:#4ff6ff;overflow:hidden;font-family:monospace;--c:#4ff6ff}
+#cam.found{--c:#3dff8a;color:#3dff8a}
+#cam video{position:absolute;width:100%;height:100%;object-fit:cover}
+#cam .grid{position:absolute;inset:-40px;background-image:linear-gradient(#4ff6ff22 1px,transparent 1px),linear-gradient(90deg,#4ff6ff22 1px,transparent 1px);background-size:40px 40px;animation:slide 2s linear infinite}
+@keyframes slide{to{transform:translate(40px,40px)}}
+#cam .hud{position:absolute;left:50%;top:48%;width:70vmin;height:70vmin;transform:translate(-50%,-50%)}
+#cam .box{position:absolute;inset:0;box-shadow:0 0 0 100vmax #02060dcc;transition:transform .3s}
+#cam.found .box{transform:scale(.88);background:#3dff8a33}
+#cam .box i{position:absolute;width:42px;height:42px;border:0 solid var(--c);filter:drop-shadow(0 0 8px var(--c))}
+#cam .box i:nth-child(1){left:0;top:0;border-width:4px 0 0 4px}#cam .box i:nth-child(2){right:0;top:0;border-width:4px 4px 0 0}
+#cam .box i:nth-child(3){left:0;bottom:0;border-width:0 0 4px 4px}#cam .box i:nth-child(4){right:0;bottom:0;border-width:0 4px 4px 0}
+#cam .laser{position:absolute;left:4%;right:4%;height:3px;background:var(--c);box-shadow:0 0 14px 4px var(--c);animation:sweep 1.8s ease-in-out infinite alternate}
+#cam.found .laser{display:none}
+@keyframes sweep{from{top:3%}to{top:96%}}
+#cam .ring{position:absolute;inset:-9%;border-radius:50%;border:2px dashed var(--c);opacity:.6;animation:spin 9s linear infinite;z-index:1}
+#cam .ring.two{inset:-17%;border:2px solid transparent;border-top-color:var(--c);border-bottom-color:var(--c);animation:spin 2.5s linear infinite reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+#cam .title,#cam .status{position:absolute;left:0;right:0;text-align:center;letter-spacing:4px;text-shadow:0 0 10px var(--c)}
+#cam .title{top:8%;font-size:20px}#cam .status{bottom:17%;font-size:13px;animation:blink 1s infinite alternate}
+@keyframes blink{to{opacity:.35}}
+#cam button{position:absolute;bottom:6%;left:25%;width:50%;background:#0b1620;border:1px solid var(--c);color:var(--c)}
 #intro{position:fixed;inset:0;z-index:20;background:#07060b;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;transition:opacity .5s}
 #intro:before,#intro:after{content:"";position:absolute;top:0;bottom:0;width:51%;z-index:3;background:repeating-linear-gradient(90deg,#7a0f2b 0,#b51d40 18px,#5c0a1f 36px);animation:open 1.3s .2s cubic-bezier(.7,0,.3,1) forwards}
 #intro:before{left:0;--to:-101%}#intro:after{right:0;--to:101%}
@@ -317,12 +338,11 @@ function qrScreen(id){
 function entry(){return '<input id="bid" placeholder="Or type the booking ID" autocapitalize="characters">'+btn('Check booking ID','byId()','alt')}
 function scanView(result){
   var keep=$('bid')?$('bid').value:'';
-  v.innerHTML=(gate?'':tabs())+(result||'<div class="card">Scan the QR on a ticket to check it.</div>')+btn('Scan ticket','scanning=true;App.scan()')+entry()+(gate?btn('Sign-in settings','connect()','alt'):'');
+  v.innerHTML=(gate?'':tabs())+(result||'<div class="card">Scan the QR on a ticket to check it.</div>')+btn('◎ Scan ticket','startScan()')+entry()+(gate?btn('Sign-in settings','connect()','alt'):'');
   if(!result)$('bid').value=keep;
 }
 function verdict(cls,text){scanView('<div class="card '+cls+'">'+text+'</div>')}
 function onScan(text){
-  scanning=false;hiddenAt=0;
   var m=/^BYS:(\d+)$/.exec(text);if(!m)return verdict('no','❌ Not a Book Your Show ticket');
   check(function(b){return b.id==m[1]});
 }
@@ -360,8 +380,36 @@ function expire(id){
     });
   });
 }
+var cam=null;
+function startScan(){
+  if(cam)return;
+  var el=document.createElement('div');el.id='cam';
+  el.innerHTML='<video autoplay muted playsinline></video><div class="grid"></div><div class="hud"><div class="ring"></div><div class="ring two"></div><div class="box"><i></i><i></i><i></i><i></i><div class="laser"></div></div></div>'+
+    '<div class="title">TICKET SCANNER</div><div class="status">STARTING CAMERA…</div><button onclick="stopScan()">✕ Close</button>';
+  document.body.appendChild(el);
+  var me=cam={el:el};
+  var say=function(t){el.querySelector('.status').textContent=t};
+  var fail=function(){if(cam!=me)return;stopScan();verdict('no','Camera did not open. Allow camera access in the phone settings, or type the booking ID.')};
+  if(!navigator.mediaDevices)return fail();
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}},audio:false}).then(function(stream){
+    if(cam!=me)return stream.getTracks().forEach(function(t){t.stop()});
+    me.stream=stream;var v=el.querySelector('video'),c=document.createElement('canvas');c.width=c.height=600;v.srcObject=stream;say('ALIGN THE QR INSIDE THE FRAME');
+    me.timer=setInterval(function(){
+      var side=Math.min(v.videoWidth,v.videoHeight);if(!side||me.found)return;
+      c.getContext('2d').drawImage(v,(v.videoWidth-side)/2,(v.videoHeight-side)/2,side,side,0,0,600,600);
+      var text=App.decode(c.toDataURL('image/jpeg',.85));if(!text)return;
+      me.found=true;el.className='found';say('TICKET LOCKED');if(navigator.vibrate)navigator.vibrate(120);
+      me.done=setTimeout(function(){stopScan();onScan(text)},900);
+    },250);
+  },fail);
+}
+function stopScan(){
+  if(!cam)return;clearInterval(cam.timer);clearTimeout(cam.done);
+  if(cam.stream)cam.stream.getTracks().forEach(function(t){t.stop()});
+  cam.el.remove();cam=null;
+}
 function lock(){
-  page('<div class="card">🔒 BYS Studio is locked.</div><input id="lk" type="password" inputmode="numeric" placeholder="App password">'+btn('Unlock','unlock()'));
+  stopScan();page('<div class="card">🔒 BYS Studio is locked.</div><input id="lk" type="password" inputmode="numeric" placeholder="App password">'+btn('Unlock','unlock()'));
 }
 function unlock(){if(val('lk')!='123456')return alert('Wrong password');start()}
 function start(){
@@ -371,10 +419,10 @@ function start(){
   page('<div class="card">Loading…</div>');
   call('state',{},function(r){if(!r.ok)return connect(r.error);S=r;scanView()});
 }
-var hiddenAt=0,scanning=false;
+var hiddenAt=0;
 document.addEventListener('visibilitychange',function(){
   if(!admin)return;
-  if(document.hidden)hiddenAt=Date.now();else if(!scanning&&hiddenAt&&Date.now()-hiddenAt>60000)lock();
+  if(document.hidden){hiddenAt=Date.now();stopScan()}else if(hiddenAt&&Date.now()-hiddenAt>60000)lock();
 });
 function testView(){
   v.innerHTML=tabs()+'<small>Try it out here. Nothing gets booked.</small>'+poster()+hall(edit,screenPos,function(s){return sel.indexOf(s.id)>=0?'sel':''})+

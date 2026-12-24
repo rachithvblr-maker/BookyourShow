@@ -1,21 +1,25 @@
 package com.bookyourshow;
 
-import android.app.Activity;
-import android.content.Intent;
-import com.google.zxing.integration.android.IntentIntegrator;
-import com.google.zxing.integration.android.IntentResult;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.util.Base64;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.RGBLuminanceSource;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeReader;
 
+/** Reads a QR code from one camera frame sent by the page. Returns "" if there is none. */
 final class Scanner {
-    static void start(Activity a) {
-        IntentIntegrator i = new IntentIntegrator(a);
-        i.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE);
-        i.setPrompt("Point at the ticket QR");
-        i.setBeepEnabled(false);
-        i.initiateScan();
-    }
-
-    static String result(int request, int result, Intent data) {
-        IntentResult r = IntentIntegrator.parseActivityResult(request, result, data);
-        return r == null ? null : r.getContents();
+    static String decode(String dataUrl) {
+        try {
+            byte[] jpg = Base64.decode(dataUrl.substring(dataUrl.indexOf(',') + 1), Base64.DEFAULT);
+            Bitmap b = BitmapFactory.decodeByteArray(jpg, 0, jpg.length);
+            int w = b.getWidth(), h = b.getHeight();
+            int[] px = new int[w * h];
+            b.getPixels(px, 0, w, 0, 0, w, h);
+            return new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(w, h, px)))).getText();
+        } catch (Exception e) {
+            return "";
+        }
     }
 }
