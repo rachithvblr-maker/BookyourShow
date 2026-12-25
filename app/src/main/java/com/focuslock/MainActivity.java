@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
             if (i != null) startActivity(i); else toast("Gemini app is not installed");
         });
         button("Phone", v -> startActivity(new Intent(Intent.ACTION_DIAL)));
-        text("The timer cannot be stopped or changed.", 14);
+        text(Remote.paired(this) ? "Only your parents can unlock." : "The timer cannot be stopped or changed.", 14);
     }
 
     private EditText number(String label, String key, int def) {
@@ -117,7 +117,9 @@ public class MainActivity extends Activity {
         strict.setTextColor(Color.WHITE);
         strict.setChecked(Store.p(this).getBoolean("strict", true));
         root.addView(strict);
-        button("Choose apps to lock (when Strict is off)", v -> chooseApps());
+        button("Add more apps to lock", v -> { strict.setChecked(false); Store.p(this).edit().putBoolean("strict", false).apply(); chooseApps(); });
+        if (Remote.paired(this)) text("Parent phone paired.", 16);
+        else button("Pair with parent phone", v -> pair());
         button("Start lock", v -> {
             int s = read(study), b = read(brk), n = read(sessions);
             if (!serviceOn()) { toast("Turn on the Accessibility service first"); return; }
@@ -129,6 +131,28 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Lock", (d, w) -> { Store.start(this, s, b, n, strict.isChecked()); refresh(); })
                     .setNegativeButton("Cancel", null).show();
         });
+    }
+
+    private void pair() {
+        try {
+            getPackageManager().getPackageInfo("com.focuskey", 0);
+            toast("Remove Parent Key from this phone. It belongs on your parents' phone.");
+            return;
+        } catch (PackageManager.NameNotFoundException expected) { }
+        EditText code = new EditText(this);
+        code.setHint("10 letter code from Parent Key");
+        new AlertDialog.Builder(this).setTitle("Pair with parent phone")
+                .setMessage("Ask your parent to tap Send pairing key first. Pairing cannot be undone from this app.")
+                .setView(code)
+                .setPositiveButton("Pair", (d, w) -> {
+                    String c = code.getText().toString().trim().toLowerCase();
+                    if (!c.matches("[a-z0-9]{10}")) { toast("The code has 10 characters"); return; }
+                    new Thread(() -> {
+                        boolean ok = Remote.pair(getApplicationContext(), c);
+                        runOnUiThread(() -> { toast(ok ? "Paired" : "Pairing failed. Check the code and internet."); showingTimer = null; });
+                    }).start();
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void chooseApps() {

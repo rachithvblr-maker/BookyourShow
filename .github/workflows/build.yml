@@ -20,8 +20,10 @@ jobs:
         run: |
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
-            cp app/build/outputs/apk/debug/app-debug.apk FocusLock.apk; git add -f FocusLock.apk; MSG="Add built APK"
+          A=app/build/outputs/apk/debug/app-debug.apk
+          B=parent/build/outputs/apk/debug/parent-debug.apk
+          if [ -f $A ] && [ -f $B ]; then
+            cp $A FocusLock.apk; cp $B ParentKey.apk; git add -f FocusLock.apk ParentKey.apk; MSG="Add built APKs"
           else
             tail -n 150 build.log > build-error.txt; git add -f build-error.txt; MSG="Add build error"
           fi

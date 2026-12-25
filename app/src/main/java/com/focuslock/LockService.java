@@ -13,6 +13,8 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class LockService extends AccessibilityService {
     static final String GEMINI = "com.google.android.apps.bard";
@@ -36,13 +38,22 @@ public class LockService extends AccessibilityService {
     private String googleScreen = "";
     private long lastBlock;
 
+    private final ExecutorService net = Executors.newSingleThreadExecutor();
+    private final Runnable listen = new Runnable() {
+        @Override public void run() {
+            net.execute(() -> Remote.poll(getApplicationContext()));
+            handler.postDelayed(this, 15000);
+        }
+    };
+
     private final Runnable tick = new Runnable() {
         @Override public void run() { check(); handler.postDelayed(this, 1000); }
     };
 
-    @Override protected void onServiceConnected() { handler.removeCallbacks(tick); handler.post(tick); }
+    @Override protected void onServiceConnected() { handler.removeCallbacks(tick); handler.post(tick);
+        handler.removeCallbacks(listen); handler.post(listen); }
     @Override public void onInterrupt() { }
-    @Override public void onDestroy() { handler.removeCallbacks(tick); super.onDestroy(); }
+    @Override public void onDestroy() { handler.removeCallbacks(tick); handler.removeCallbacks(listen); net.shutdown(); super.onDestroy(); }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
