@@ -2,6 +2,7 @@ package com.focuslock;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -94,6 +95,7 @@ public class LockService extends AccessibilityService {
         if (pkg.equals(getPackageName())) return false;
         if (TAMPER.contains(pkg)) return true;
         if (st.onBreak || SAFE.contains(pkg) || pkg.equals(dialer()) || isKeyboard(pkg)) return false;
+        if (isJunio(pkg)) return false; // UPI payments stay available
         boolean strict = Store.p(this).getBoolean("strict", true);
         // Gemini runs inside the Google app, so allow that but shut its search and feed screens.
         if (pkg.equals(GOOGLE)) {
@@ -101,6 +103,15 @@ public class LockService extends AccessibilityService {
             return googleScreen.contains("searchactivity") || googleScreen.contains("googleapp");
         }
         return strict || Store.locked(this).contains(pkg);
+    }
+
+    private boolean isJunio(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().toLowerCase().startsWith("junio");
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     private String dialer() {

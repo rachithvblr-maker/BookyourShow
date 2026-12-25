@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
             Intent i = getPackageManager().getLaunchIntentForPackage(LockService.GEMINI);
             if (i != null) startActivity(i); else toast("Gemini app is not installed");
         });
+        button("Open Junio (UPI)", v -> openJunio());
         if (!Store.p(this).getBoolean("strict", true))
             button("Add more apps to lock", v -> chooseApps());
         button("Phone", v -> startActivity(new Intent(Intent.ACTION_DIAL)));
@@ -133,6 +134,17 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Lock", (d, w) -> { Store.start(this, s, b, n, strict.isChecked()); refresh(); })
                     .setNegativeButton("Cancel", null).show();
         });
+    }
+
+    private void openJunio() {
+        PackageManager pm = getPackageManager();
+        Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo r : pm.queryIntentActivities(q, 0)) {
+            if (!r.loadLabel(pm).toString().toLowerCase().startsWith("junio")) continue;
+            Intent i = pm.getLaunchIntentForPackage(r.activityInfo.packageName);
+            if (i != null) { startActivity(i); return; }
+        }
+        toast("Junio app is not installed");
     }
 
     private void pair() {
