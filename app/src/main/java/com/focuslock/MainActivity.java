@@ -88,6 +88,8 @@ public class MainActivity extends Activity {
             Intent i = getPackageManager().getLaunchIntentForPackage(LockService.GEMINI);
             if (i != null) startActivity(i); else toast("Gemini app is not installed");
         });
+        if (!Store.p(this).getBoolean("strict", true))
+            button("Add more apps to lock", v -> chooseApps());
         button("Phone", v -> startActivity(new Intent(Intent.ACTION_DIAL)));
         text(Remote.paired(this) ? "Only your parents can unlock." : "The timer cannot be stopped or changed.", 14);
     }
@@ -174,7 +176,11 @@ public class MainActivity extends Activity {
                 .setMultiChoiceItems(names.toArray(new String[0]), on, (d, i, c) -> {
                     if (c) locked.add(pkgs.get(i)); else locked.remove(pkgs.get(i));
                 })
-                .setPositiveButton("Save", (d, w) -> Store.p(this).edit().putStringSet("locked", locked).apply())
+                .setPositiveButton("Save", (d, w) -> {
+                    // While a timer runs, apps can only be added, never removed.
+                    if (Store.state(this).active) locked.addAll(Store.locked(this));
+                    Store.p(this).edit().putStringSet("locked", locked).apply();
+                })
                 .setNegativeButton("Cancel", null).show();
     }
 
