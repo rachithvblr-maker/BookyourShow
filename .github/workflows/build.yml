@@ -28,3 +28,14 @@ jobs:
             tail -n 150 build.log > build-error.txt; git add -f build-error.txt; MSG="Add build error"
           fi
           git commit -m "$MSG" && git push
+      - name: Publish release
+        if: hashFiles('FocusLock.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view focuslock-v1.0 >/dev/null 2>&1; then
+            gh release upload focuslock-v1.0 FocusLock.apk ParentKey.apk --clobber
+          else
+            gh release create focuslock-v1.0 FocusLock.apk ParentKey.apk --target focuslock --latest=false \
+              --title "FocusLock 1.0" --notes "FocusLock.apk goes on the student phone. ParentKey.apk goes on the parent phone."
+          fi
