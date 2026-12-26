@@ -1,6 +1,8 @@
 package com.doomsday.launcher.ui
 
+import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doomsday.launcher.LauncherViewModel
 import com.doomsday.launcher.data.PerformanceMode
+import com.doomsday.launcher.wallpaper.DoomsdayWallpaperService
 
 /** Dimmed scrim with a frosted panel that springs up from the bottom. */
 @Composable
@@ -156,6 +159,14 @@ fun SettingsSheet(viewModel: LauncherViewModel, onDismiss: () -> Unit) {
             ToggleRow("DOOMSDAY emblem", prefs.showEmblem) { prefs.updateEmblem(it) }
             ToggleRow("Tilt the eclipse with the phone", prefs.tilt) { prefs.updateTilt(it) }
             SectionTitle("SYSTEM")
+            MenuRow("SET DOOMSDAY WALLPAPER") {
+                context.safeStart(
+                    Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
+                        WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                        ComponentName(context, DoomsdayWallpaperService::class.java)
+                    )
+                )
+            }
             MenuRow("Set as default home app") {
                 context.safeStart(Intent(Settings.ACTION_HOME_SETTINGS))
             }

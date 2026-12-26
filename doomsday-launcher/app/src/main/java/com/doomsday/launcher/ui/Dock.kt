@@ -9,6 +9,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -34,6 +36,17 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlinx.coroutines.launch
 
+/** A banana-shaped slab of glass, highest in the middle. */
+private val ArcShape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    moveTo(0f, h * 0.3f)
+    quadraticBezierTo(w / 2f, -h * 0.3f, w, h * 0.3f)
+    lineTo(w, h)
+    quadraticBezierTo(w / 2f, h * 0.65f, 0f, h)
+    close()
+}
+
 /** Icons swell in a wave under the thumb, with an emerald glow that follows it. */
 @Composable
 fun MagneticDock(
@@ -53,9 +66,10 @@ fun MagneticDock(
         modifier
             .floating(stage, 4.dp)
             .fillMaxWidth()
-            .edgeLight(stage, ChamferPanel)
-            .background(Doom.Glass, ChamferPanel)
-            .border(1.dp, Doom.Hairline, ChamferPanel)
+            .height(110.dp)
+            .edgeLight(stage, ArcShape)
+            .background(Doom.Glass, ArcShape)
+            .border(1.dp, Doom.Hairline, ArcShape)
             .drawWithCache {
                 val reach = 64.dp.toPx()
                 val glow = Brush.radialGradient(
@@ -101,7 +115,7 @@ fun MagneticDock(
                 }
             }
     ) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
             apps.forEachIndexed { index, app ->
                 AppTile(
                     app = app,
@@ -110,7 +124,7 @@ fun MagneticDock(
                     onLaunch = onLaunch,
                     onMenu = onMenu,
                     showLabel = false,
-                    cascadeIndex = index + 4,
+                    cascadeIndex = index,
                     modifier = Modifier
                         .weight(1f)
                         .graphicsLayer {
@@ -120,7 +134,9 @@ fun MagneticDock(
                             val wave = exp(-offset * offset * 1.3f) * power
                             scaleX = 1f + 0.45f * wave
                             scaleY = 1f + 0.45f * wave
-                            translationY = -22.dp.toPx() * wave
+                            // Follow the curve of the slab.
+                            val curve = (index - (apps.size - 1) / 2f) / 2f
+                            translationY = 8.dp.toPx() + curve * curve * 27.dp.toPx() - 22.dp.toPx() * wave
                             translationX = -offset * exp(-offset * offset * 0.5f) * power * 11.dp.toPx()
                             transformOrigin = TransformOrigin(0.5f, 1f)
                         }

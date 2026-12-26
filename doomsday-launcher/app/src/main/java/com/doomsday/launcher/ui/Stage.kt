@@ -28,6 +28,9 @@ class Stage(val tilt: Tilt) {
     val ignition = Animatable(1f)
     var origin by mutableStateOf(Offset.Zero)
 
+    /** Assembly progress for the hero bar, orbit and dock, in that order. */
+    val shards = List(3) { Animatable(1f) }
+
     /** Bumped on each unlock or return home to restart the icon cascade. */
     var arrival by mutableIntStateOf(0)
 }
@@ -55,6 +58,21 @@ private fun flicker(progress: Float): Float = when {
     (progress * 19f).toInt() % 3 == 1 -> progress * 0.2f
     else -> progress
 }
+
+/** Flies a panel in from depth on a turned axis and locks it into place. */
+fun Modifier.shard(stage: Stage, index: Int, fromX: Float, fromY: Float, turnX: Float, turnY: Float): Modifier =
+    graphicsLayer {
+        val p = stage.shards[index].value
+        val away = 1f - p
+        translationX = fromX.dp.toPx() * away
+        translationY = fromY.dp.toPx() * away
+        rotationX = turnX * away
+        rotationY = turnY * away
+        scaleX = 1f - 0.45f * away
+        scaleY = 1f - 0.45f * away
+        alpha = p.coerceIn(0f, 1f)
+        cameraDistance = 9f * density
+    }
 
 /** Floats a glass card above the core: it shifts and turns slightly with the phone. */
 fun Modifier.floating(stage: Stage, depth: Dp): Modifier = graphicsLayer {

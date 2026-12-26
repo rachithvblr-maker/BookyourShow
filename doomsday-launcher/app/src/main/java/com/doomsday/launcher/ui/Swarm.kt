@@ -42,7 +42,7 @@ class Swarm {
         if (newWidth == width && newHeight == height) return
         width = newWidth
         height = newHeight
-        val radius = width * 0.33f
+        val radius = width * CORE
         for (i in 0 until COUNT) {
             x[i] = width / 2f + cos(angle[i]) * radius * orbit[i]
             y[i] = height * 0.43f + sin(angle[i]) * radius * orbit[i]
@@ -56,7 +56,7 @@ class Swarm {
         if (width == 0f) return
         val cx = width / 2f
         val cy = height * 0.43f
-        val radius = width * 0.33f
+        val radius = width * CORE
         val fling = well.released
         well.released = false
         for (i in 0 until COUNT) {

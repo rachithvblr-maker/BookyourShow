@@ -107,8 +107,8 @@ fun RadialMenu(app: AppEntry, anchor: Offset, viewModel: LauncherViewModel, onDi
             val targetX = (anchor.x + cos(angle).toFloat() * reach - button / 2f).coerceIn(0f, width - button)
             val targetY = (anchor.y + sin(angle).toFloat() * reach - button / 2f).coerceIn(0f, height - button)
             val label = when (action) {
-                MenuAction.PIN -> if (app.key in prefs.pinned) "Unpin" else "Pin"
-                MenuAction.STYLE -> if (prefs.isTinted(app.key)) "Original" else "Titanium"
+                MenuAction.PIN -> if (app.key in prefs.pinned) "Unpin" else "Orbit Pin"
+                MenuAction.STYLE -> "Icon Tint"
                 MenuAction.INFO -> "App Info"
                 MenuAction.HIDE -> "Hide"
             }

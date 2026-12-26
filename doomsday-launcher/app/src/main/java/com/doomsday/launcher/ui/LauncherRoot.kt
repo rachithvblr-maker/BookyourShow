@@ -99,6 +99,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     val stage = remember(tilt) { Stage(tilt) }
     val pulse = stage.pulse
     val swarm = remember { Swarm() }
+    val orbit = remember { OrbitState() }
     val well = remember { TouchWell() }
     val time = rememberAmbientClock(running = !saver && !drawerCovers.value) { swarm.step(it, well) }
     val ripples = rememberRippleField()
@@ -175,6 +176,13 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                         stage.ignition.snapTo(0f)
                         stage.ignition.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
                     }
+                    stage.shards.forEachIndexed { index, shard ->
+                        scope.launch {
+                            shard.snapTo(0f)
+                            delay(index * 45L)
+                            shard.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 380f))
+                        }
+                    }
                     scope.launch {
                         settleScale.snapTo(0.93f)
                         settleScale.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 420f))
@@ -238,7 +246,10 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                     }
                     alpha = 1f - 0.78f * p
                     val launching = pulse.value
-                    val s = settleScale.value + 0.10f * launching * launching
+                    // The core tips back and recedes as the index drops in.
+                    val s = (settleScale.value + 0.10f * launching * launching) * (1f - 0.14f * p)
+                    rotationX = 26f * p
+                    cameraDistance = 14f * density
                     scaleX = s
                     scaleY = s
                     transformOrigin = if (launching > 0f && size.width > 0f) {
@@ -252,6 +263,15 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                     state = rememberDraggableState { drag(it) },
                     onDragStopped = { velocity -> settle(velocity) }
                 )
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        scope.launch { orbit.drag(delta, view.width.toFloat()) }
+                    },
+                    onDragStopped = { velocity ->
+                        scope.launch { orbit.fling(velocity, view.width.toFloat()) }
+                    }
+                )
                 .pointerInput(Unit) {
                     detectTapGestures(onLongPress = {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -262,7 +282,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         ) {
             EclipseBackground(time, stage, swarm, ripples, useShader = !saver)
             RippleCanvas(ripples)
-            HomeContent(viewModel, time, !saver, ::openApp, ::openMenu)
+            HomeContent(viewModel, orbit, time, ::openApp, ::openMenu)
         }
 
         AppDrawer(
@@ -301,6 +321,7 @@ private fun BreachOverlay(stage: Stage) {
                     startY = -band / 2f,
                     endY = band / 2f
                 )
+                val chroma = if (Build.VERSION.SDK_INT >= 33) ChromaFlash() else null
                 val ring = Stroke(3.dp.toPx())
                 val halo = Stroke(16.dp.toPx())
                 val start = 24.dp.toPx()
@@ -313,9 +334,14 @@ private fun BreachOverlay(stage: Stage) {
                         drawCircle(Doom.Emerald, radius, at, alpha = fade, style = ring)
                         drawCircle(Doom.Emerald, radius * 0.85f, at, alpha = fade * 0.3f, style = halo)
                         drawCircle(Doom.Titanium, radius * 0.6f, at, alpha = fade * 0.5f, style = ring)
-                        translate(top = at.y) {
-                            scale(1f, 0.15f + sin(p * PI.toFloat()), pivot = Offset.Zero) {
-                                drawRect(flash, Offset(0f, -band / 2f), Size(size.width, band), alpha = fade * fade)
+                        if (Build.VERSION.SDK_INT >= 33 && chroma != null) {
+                            chroma.set(at.x, at.y, radius * 0.72f, fade * fade)
+                            drawRect(chroma.brush)
+                        } else {
+                            translate(top = at.y) {
+                                scale(1f, 0.15f + sin(p * PI.toFloat()), pivot = Offset.Zero) {
+                                    drawRect(flash, Offset(0f, -band / 2f), Size(size.width, band), alpha = fade * fade)
+                                }
                             }
                         }
                     }
@@ -327,63 +353,75 @@ private fun BreachOverlay(stage: Stage) {
 @Composable
 private fun HomeContent(
     viewModel: LauncherViewModel,
+    orbit: OrbitState,
     time: FloatState,
-    live: Boolean,
     onLaunch: (AppEntry, Rect, Offset) -> Unit,
     onMenu: (AppEntry, Offset) -> Unit
 ) {
     val stage = LocalStage.current
     val prefs = viewModel.prefs
     val apps = viewModel.apps
-    val byKey = remember(apps) { apps.associateBy { it.key } }
-    val pinned = prefs.pinned.mapNotNull { byKey[it] }.filter { it.key !in prefs.hidden }.take(12)
     val dock = remember(apps, prefs.hidden) {
         val visible = apps.filter { it.key !in prefs.hidden }
-        val chosen = listOf(Glyph.PHONE, Glyph.MESSAGES, Glyph.BROWSER, Glyph.CAMERA, Glyph.MUSIC)
+        val chosen = listOf(Glyph.PHONE, Glyph.MESSAGES, Glyph.CAMERA, Glyph.BROWSER, Glyph.MUSIC)
             .mapNotNull { glyph -> visible.firstOrNull { it.glyph == glyph } }
         // Always five: fill any gap with Settings, then whatever comes next.
         (chosen + visible.filter { it.glyph == Glyph.SETTINGS } + visible).distinct().take(5)
     }
+    // Pinned apps lead the ring; others fill it up to eight.
+    val ring = remember(apps, prefs.pinned, prefs.hidden) {
+        val visible = apps.filter { it.key !in prefs.hidden }
+        val byKey = visible.associateBy { it.key }
+        val pinned = prefs.pinned.mapNotNull { byKey[it] }.take(12)
+        val filler = visible.filter { it !in dock && it !in pinned }.take((8 - pinned.size).coerceAtLeast(0))
+        pinned + filler
+    }
 
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(28.dp))
-        DoomClock(time, live, Modifier.floating(stage, 9.dp))
-        Spacer(Modifier.height(14.dp))
-        SystemStrip(time, Modifier.floating(stage, 7.dp))
-        Spacer(Modifier.weight(1f))
-        Column(Modifier.floating(stage, 6.dp).padding(horizontal = 12.dp)) {
-            pinned.chunked(4).forEachIndexed { rowIndex, row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEachIndexed { column, app ->
-                        AppTile(
-                            app, prefs.isTinted(app.key), viewModel.repository, onLaunch, onMenu,
-                            Modifier.weight(1f), cascadeIndex = rowIndex * 2 + column
-                        )
-                    }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+    Box(Modifier.fillMaxSize()) {
+        // Full screen, so the sphere lines up with the rings painted behind it.
+        OrbitRing(ring, orbit, time, viewModel, onLaunch, onMenu)
+
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                Modifier
+                    .padding(start = 14.dp, end = 14.dp, top = 14.dp)
+                    .shard(stage, 0, -60f, -140f, -55f, 30f)
+                    .floating(stage, 8.dp)
+                    .fillMaxWidth()
+                    .edgeLight(stage, ChamferPanel)
+                    .glass(ChamferPanel)
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DoomClock(time)
+                BatteryArc(time)
             }
-        }
-        if (prefs.showEmblem) {
-            Text(
-                "DOOMSDAY",
-                color = Doom.Titanium.copy(alpha = 0.4f),
-                fontSize = 10.sp,
-                letterSpacing = 9.sp,
-                fontWeight = FontWeight.Black,
-                modifier = Modifier.padding(vertical = 14.dp)
+            Spacer(Modifier.weight(1f))
+            if (prefs.showEmblem) {
+                Text(
+                    "DOOMSDAY",
+                    color = Doom.Titanium.copy(alpha = 0.4f),
+                    fontSize = 10.sp,
+                    letterSpacing = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
+            MagneticDock(
+                dock, viewModel, onLaunch, onMenu,
+                Modifier.padding(horizontal = 10.dp).shard(stage, 2, 40f, 170f, 60f, -25f)
+            )
+            Box(
+                Modifier
+                    .padding(top = 10.dp, bottom = 8.dp)
+                    .height(3.dp)
+                    .fillMaxWidth(0.16f)
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Doom.Emerald, Color.Transparent)))
             )
         }
-        MagneticDock(dock, viewModel, onLaunch, onMenu, Modifier.padding(horizontal = 14.dp))
-        Box(
-            Modifier
-                .padding(top = 12.dp, bottom = 8.dp)
-                .height(3.dp)
-                .fillMaxWidth(0.16f)
-                .background(Brush.horizontalGradient(listOf(Color.Transparent, Doom.Emerald, Color.Transparent)))
-        )
     }
 }

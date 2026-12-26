@@ -25,6 +25,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -122,7 +125,7 @@ fun AppTile(
                 var scale = (0.4f + 0.6f * arrived) * (1f - 0.1f * glow.value)
                 var shiftX = 0f
                 var shiftY = (1f - arrived) * 70.dp.toPx()
-                // Incursion breach: the tapped tile swells, the others recoil from it.
+                // Singularity: the tapped tile swells and its neighbours are dragged towards it.
                 val breach = stage.pulse.value
                 if (breach > 0f && breach < 1f) {
                     val away = bounds.rect.center - stage.origin
@@ -131,7 +134,7 @@ fun AppTile(
                     if (distance < bounds.rect.width * 0.6f) {
                         scale *= 1f + 0.22f * wave
                     } else {
-                        val push = 30.dp.toPx() * wave / (1f + distance / 320.dp.toPx())
+                        val push = -30.dp.toPx() * wave / (1f + distance / 320.dp.toPx())
                         shiftX = away.x / distance * push
                         shiftY += away.y / distance * push
                         scale *= 1f - 0.08f * wave
@@ -178,6 +181,48 @@ fun AppTile(
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
+    }
+}
+
+/** One cell of the drawer's two-column matrix. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AppCard(
+    app: AppEntry,
+    tinted: Boolean,
+    repository: AppRepository,
+    onLaunch: (AppEntry, Rect, Offset) -> Unit,
+    onMenu: (AppEntry, Offset) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bounds = remember { BoundsHolder() }
+    Row(
+        modifier
+            .padding(5.dp)
+            .fillMaxWidth()
+            .glass(ChamferPanel, Doom.Glass)
+            .onGloballyPositioned { bounds.rect = it.boundsInRoot() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    bounds.press = awaitFirstDown(requireUnconsumed = false).position
+                }
+            }
+            .combinedClickable(
+                onClick = { onLaunch(app, bounds.rect, bounds.point) },
+                onLongClick = { onMenu(app, bounds.point) }
+            )
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AppIcon(app, tinted, repository, Modifier.size(48.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            app.label,
+            color = Doom.Titanium,
+            fontSize = 13.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

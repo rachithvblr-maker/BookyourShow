@@ -9,10 +9,14 @@ A personal Android home screen launcher (Android 9+) with an animated emerald ec
 
 Every push to `main` that changes `doomsday-launcher/` builds a new APK and publishes it as a `doomsday-v*` release.
 
+## Live wallpaper
+Long-press empty space, then **SET DOOMSDAY WALLPAPER**.
+
 ## Gestures
 | Gesture | Action |
 |---|---|
-| Swipe up | App drawer |
+| Swipe up | Multiverse Index (app drawer) |
+| Swipe left or right | Spin the orbital ring |
 | Slide across the dock | Magnify icons |
 | Hold and drag empty space | Pull the particles |
 | Long-press an app | Radial menu: pin, style, info, hide |

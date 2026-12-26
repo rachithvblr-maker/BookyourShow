@@ -182,7 +182,7 @@ fun AppDrawer(
                     .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                if (query.isEmpty()) Text("Search apps", color = Doom.Steel, fontSize = 15.sp)
+                if (query.isEmpty()) Text("Search the Multiverse Index", color = Doom.Steel, fontSize = 15.sp)
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -209,13 +209,13 @@ fun AppDrawer(
             }
         }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
+            columns = GridCells.Fixed(2),
             state = grid,
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             modifier = Modifier.fillMaxSize().graphicsLayer { translationY = overscroll.value }
         ) {
             itemsIndexed(results, key = { _, app -> app.key }) { index, app ->
-                AppTile(
+                AppCard(
                     app = app,
                     tinted = viewModel.prefs.isTinted(app.key),
                     repository = viewModel.repository,
@@ -229,7 +229,7 @@ fun AppDrawer(
                         scaleX = 0.55f + 0.45f * local
                         scaleY = 0.55f + 0.45f * local
                         rotationX = (1f - local) * 55f
-                        rotationY = (1f - local) * (index % 4 - 1.5f) * 18f
+                        rotationY = (1f - local) * (if (index % 2 == 0) -35f else 35f)
                         cameraDistance = 10f * density
                         translationY = (1f - local) * 70.dp.toPx()
                     }

@@ -1,0 +1,278 @@
+package com.doomsday.launcher.ui
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.doomsday.launcher.LauncherViewModel
+import com.doomsday.launcher.data.AppEntry
+import kotlinx.coroutines.flow.drop
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** Core radius, ring radii and centre height, as fractions of the screen. */
+const val CORE = 0.21f
+private const val RING_X = 0.385f
+private const val RING_Y = 0.21f
+const val CORE_HEIGHT = 0.43f
+
+/**
+ * Ring position measured in apps: a value of 2 puts the third app at the front.
+ * Dragging moves it directly; a fling carries momentum into a detent.
+ */
+class OrbitState {
+    val position = Animatable(0f)
+    var count = 0
+
+    /** Pixels of finger travel that advance the ring by one app. */
+    private fun travel(width: Float): Float =
+        (2f * PI.toFloat() * width * RING_X) / count.coerceAtLeast(1)
+
+    suspend fun drag(pixels: Float, width: Float) {
+        position.snapTo(position.value - pixels / travel(width))
+    }
+
+    suspend fun fling(velocity: Float, width: Float) {
+        val speed = -velocity / travel(width)
+        val reach = count.coerceAtLeast(1) * 2f
+        val projected = position.value + (speed * 0.22f).coerceIn(-reach, reach)
+        position.animateTo(
+            projected.roundToInt().toFloat(),
+            spring(dampingRatio = 0.8f, stiffness = 110f),
+            initialVelocity = speed
+        )
+    }
+}
+
+/**
+ * Apps orbit the core on a tilted ellipse. Only placement reads the ring position, so
+ * spinning never recomposes, and apps on the far side pass behind the sphere.
+ */
+@Composable
+fun OrbitRing(
+    apps: List<AppEntry>,
+    orbit: OrbitState,
+    time: FloatState,
+    viewModel: LauncherViewModel,
+    onLaunch: (AppEntry, Rect, Offset) -> Unit,
+    onMenu: (AppEntry, Offset) -> Unit
+) {
+    val stage = LocalStage.current
+    val view = LocalView.current
+    val count = apps.size
+    orbit.count = count
+
+    LaunchedEffect(orbit) {
+        snapshotFlow { orbit.position.value.roundToInt() }.drop(1).collect {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+    val front by remember(orbit, count) {
+        derivedStateOf { if (count == 0) -1 else orbit.position.value.roundToInt().mod(count) }
+    }
+
+    Layout(
+        modifier = Modifier.fillMaxSize().shard(stage, 1, 0f, 60f, 0f, -28f),
+        content = {
+            EclipseCore(time, stage)
+            apps.forEach { app ->
+                key(app.key) {
+                    AppTile(
+                        app = app,
+                        tinted = viewModel.prefs.isTinted(app.key),
+                        repository = viewModel.repository,
+                        onLaunch = onLaunch,
+                        onMenu = onMenu,
+                        showLabel = false
+                    )
+                }
+            }
+            // Emerald pool cast by the front app onto the core.
+            Box(
+                Modifier
+                    .size(width = 130.dp, height = 56.dp)
+                    .drawWithCache {
+                        val glow = Brush.radialGradient(
+                            listOf(Color(0x9000E676), Color.Transparent),
+                            radius = size.width / 2f
+                        )
+                        onDrawBehind {
+                            drawOval(glow)
+                        }
+                    }
+            )
+            Text(
+                apps.getOrNull(front)?.label.orEmpty(),
+                color = Doom.Titanium,
+                fontSize = 14.sp,
+                letterSpacing = 2.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp)
+            )
+        }
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val loose = Constraints(maxWidth = width, maxHeight = height)
+        val coreSize = (width * CORE * 2f).roundToInt()
+        val tileSize = 74.dp.roundToPx()
+
+        val core = measurables[0].measure(Constraints.fixed(coreSize, coreSize))
+        val tiles = List(count) { measurables[it + 1].measure(Constraints.fixed(tileSize, tileSize)) }
+        val pool = measurables[count + 1].measure(loose)
+        val label = measurables[count + 2].measure(loose)
+
+        layout(width, height) {
+            val cx = width / 2f
+            val cy = height * CORE_HEIGHT
+            val ringX = width * RING_X
+            val ringY = width * RING_Y
+            val position = orbit.position.value
+
+            core.placeWithLayer((cx - coreSize / 2f).roundToInt(), (cy - coreSize / 2f).roundToInt(), 0f)
+            pool.placeWithLayer((cx - pool.width / 2f).roundToInt(), (cy + ringY * 0.72f).roundToInt(), 0.5f)
+
+            tiles.forEachIndexed { index, tile ->
+                val theta = (index - position) * 2f * PI.toFloat() / count
+                val depth = cos(theta)
+                val near = (depth + 1f) / 2f
+                val x = cx + sin(theta) * ringX - tileSize / 2f
+                val y = cy + depth * ringY - tileSize / 2f
+                tile.placeWithLayer(x.roundToInt(), y.roundToInt(), depth) {
+                    val scale = 0.6f + 0.65f * near * near * near
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = 0.4f + 0.6f * near
+                    rotationY = -sin(theta) * 32f
+                    cameraDistance = 12f * density
+                }
+            }
+            label.placeWithLayer((cx - label.width / 2f).roundToInt(), (cy + ringY + tileSize * 0.72f).roundToInt(), 2f)
+        }
+    }
+}
+
+/** The sphere itself, with accretion arcs and astrolabe rings turning on the GPU. */
+@Composable
+private fun EclipseCore(time: FloatState, stage: Stage) {
+    Box(
+        Modifier.graphicsLayer {
+            val breach = stage.pulse.value
+            val beat = 1f + 0.025f * sin(time.floatValue * 1.6f)
+            val flare = if (breach > 0f && breach < 1f) 0.16f * sin(breach * PI.toFloat()) else 0f
+            scaleX = beat + flare
+            scaleY = beat + flare
+        }
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val radius = size.minDimension / 2f
+                    val center = Offset(radius, radius)
+                    val body = Brush.radialGradient(
+                        listOf(Color(0xFF000101), Color(0xFF06120C), Color(0xFF123A27)),
+                        center = center,
+                        radius = radius
+                    )
+                    val flash = Brush.radialGradient(
+                        listOf(Color(0xFFEFFFF6), Color(0xFF00E676), Color.Transparent),
+                        center = center,
+                        radius = radius
+                    )
+                    val rim = Stroke(2.dp.toPx())
+                    onDrawBehind {
+                        drawCircle(body, radius, center)
+                        drawCircle(Doom.Emerald, radius - 1.dp.toPx(), center, style = rim)
+                        val breach = stage.pulse.value
+                        if (breach > 0f && breach < 1f) {
+                            drawCircle(flash, radius, center, alpha = sin(breach * PI.toFloat()))
+                        }
+                    }
+                }
+        )
+        AccretionArcs(time, 0.78f, 34f, Doom.Emerald)
+        AccretionArcs(time, 0.56f, -52f, Doom.DeepEmerald)
+        AstrolabeRing(time, 68f, 20f, 23f)
+        AstrolabeRing(time, 74f, -50f, -17f)
+    }
+}
+
+@Composable
+private fun AccretionArcs(time: FloatState, scale: Float, degreesPerSecond: Float, color: Color) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { rotationZ = time.floatValue * degreesPerSecond }
+            .drawWithCache {
+                val radius = size.minDimension / 2f * scale
+                val topLeft = Offset(size.width / 2f - radius, size.height / 2f - radius)
+                val box = Size(radius * 2f, radius * 2f)
+                val thin = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+                val soft = Stroke(9.dp.toPx(), cap = StrokeCap.Round)
+                onDrawBehind {
+                    repeat(3) { i ->
+                        drawArc(color, i * 120f, 64f, false, topLeft, box, alpha = 0.2f, style = soft)
+                        drawArc(color, i * 120f, 64f, false, topLeft, box, alpha = 0.85f, style = thin)
+                    }
+                }
+            }
+    )
+}
+
+@Composable
+private fun AstrolabeRing(time: FloatState, tiltX: Float, lean: Float, degreesPerSecond: Float) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = 1.18f
+                scaleY = 1.18f
+                rotationZ = lean + sin(time.floatValue * 0.3f) * 8f
+                rotationX = tiltX
+                rotationY = time.floatValue * degreesPerSecond % 360f
+                cameraDistance = 14f * density
+            }
+            .drawWithCache {
+                val radius = size.minDimension / 2f - 2.dp.toPx()
+                val line = Stroke(1.6.dp.toPx())
+                onDrawBehind {
+                    drawCircle(Doom.Titanium, radius, alpha = 0.8f, style = line)
+                    drawCircle(Doom.Emerald, 3.5.dp.toPx(), Offset(size.width / 2f + radius, size.height / 2f))
+                }
+            }
+    )
+}

@@ -12,7 +12,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -49,7 +48,7 @@ fun EclipseBackground(
                 }
                 .drawWithCache {
                     val center = Offset(size.width / 2f, size.height * 0.43f)
-                    val radius = size.width * 0.33f
+                    val radius = size.width * CORE
                     val area = Size(radius * 4.8f, radius * 4.8f)
                     val topLeft = Offset(center.x - area.width / 2f, center.y - area.height / 2f)
                     if (useShader && Build.VERSION.SDK_INT >= 33) {
@@ -73,47 +72,6 @@ fun EclipseBackground(
                 }
         )
 
-        // Dark metal disc with a machined tick ring.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    rotationX = tilt.y.floatValue * 11f
-                    rotationY = tilt.x.floatValue * 11f
-                    cameraDistance = 12f * density
-                }
-                .drawWithCache {
-                    val center = Offset(size.width / 2f, size.height * 0.43f)
-                    val radius = size.width * 0.33f
-                    val disc = Brush.radialGradient(
-                        listOf(Color(0xFF010202), Color(0xFF07100C), Color(0xFF1D2A25)),
-                        center = center,
-                        radius = radius
-                    )
-                    val sheen = Brush.linearGradient(
-                        listOf(Color(0xA0D0D7D4), Color.Transparent, Color.Transparent, Color(0x6000E676)),
-                        start = Offset(center.x - radius, center.y - radius),
-                        end = Offset(center.x + radius, center.y + radius)
-                    )
-                    val ticks = Path()
-                    for (i in 0 until 90) {
-                        val a = i * 0.0698132f
-                        val inner = radius * (if (i % 15 == 0) 0.80f else 0.88f)
-                        ticks.moveTo(center.x + cos(a) * inner, center.y + sin(a) * inner)
-                        ticks.lineTo(center.x + cos(a) * radius * 0.92f, center.y + sin(a) * radius * 0.92f)
-                    }
-                    val ring = Stroke(2.dp.toPx())
-                    val hair = Stroke(1.dp.toPx())
-                    onDrawBehind {
-                        drawCircle(disc, radius, center)
-                        drawPath(ticks, Doom.Titanium, alpha = 0.22f, style = hair)
-                        drawCircle(Doom.Emerald, radius, center, alpha = 0.95f, style = ring)
-                        drawCircle(sheen, radius - 5.dp.toPx(), center, style = ring)
-                        drawCircle(sheen, radius * 0.72f, center, alpha = 0.5f, style = hair)
-                    }
-                }
-        )
-
         ArcLayer(time, tilt, 1.15f, 14 * DEG_STEP, 74f, Doom.Emerald, 2.2f, 1.1f)
         ArcLayer(time, tilt, 1.27f, -8 * DEG_STEP, 128f, Doom.DeepEmerald, 3.4f, 0.7f)
         ArcLayer(time, tilt, 1.38f, 22 * DEG_STEP, 18f, Doom.Titanium, 1.6f, 1.9f)
@@ -123,7 +81,7 @@ fun EclipseBackground(
         Canvas(Modifier.fillMaxSize()) {
             val p = stage.ignition.value
             if (p < 1f) {
-                val radius = size.width * 0.33f * 1.2f
+                val radius = size.width * CORE * 1.2f
                 val topLeft = Offset(size.width / 2f - radius, size.height * 0.43f - radius)
                 val box = Size(radius * 2f, radius * 2f)
                 val fade = 1f - p * p * p * p
@@ -169,7 +127,7 @@ private fun ArcLayer(
             }
             .drawWithCache {
                 val center = Offset(size.width / 2f, size.height * 0.43f)
-                val radius = size.width * 0.33f * radiusScale
+                val radius = size.width * CORE * radiusScale
                 val topLeft = Offset(center.x - radius, center.y - radius)
                 val box = Size(radius * 2f, radius * 2f)
                 val thin = Stroke(width.dp.toPx(), cap = StrokeCap.Round)
