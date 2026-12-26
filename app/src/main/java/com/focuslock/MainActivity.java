@@ -176,6 +176,11 @@ public class MainActivity extends Activity {
             button("Allow Display over other apps", v -> startActivity(new Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + getPackageName()))));
         }
+        if (!getSystemService(android.app.NotificationManager.class).isNotificationPolicyAccessGranted()) {
+            text("Allow Do Not Disturb access to silence notifications while you study.", 16);
+            button("Allow Do Not Disturb access", v -> startActivity(new Intent(
+                    Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
+        }
         EditText study = number("Study minutes (1 to 240)", "study2", 60);
         EditText brk = number("Break minutes (1 to 60, used only with 2 or more sessions)", "brk2", 10);
         EditText sessions = number("Number of study sessions (1 to 8)", "sessions2", 1);

@@ -13,6 +13,9 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
+      - name: Keep one signing key so later updates install over this one
+        uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: focuslock-signing-key }
       - run: gradle assembleDebug --no-daemon 2>&1 | tee build.log
         shell: bash
       - name: Save result to the branch
@@ -33,9 +36,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view focuslock-v2.0 >/dev/null 2>&1; then
-            gh release upload focuslock-v2.0 FocusLock.apk ParentKey.apk --clobber
+          if gh release view focuslock-v2.1 >/dev/null 2>&1; then
+            gh release upload focuslock-v2.1 FocusLock.apk ParentKey.apk --clobber
           else
-            gh release create focuslock-v2.0 FocusLock.apk ParentKey.apk --target focuslock --latest=false \
-              --title "FocusLock 2.0" --notes "FocusLock.apk goes on the student phone. ParentKey.apk goes on the parent phone."
+            gh release create focuslock-v2.1 FocusLock.apk ParentKey.apk --target focuslock --latest=false \
+              --title "FocusLock 2.1" --notes "FocusLock.apk goes on the student phone. ParentKey.apk goes on the parent phone."
           fi

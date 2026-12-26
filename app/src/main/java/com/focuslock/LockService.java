@@ -123,9 +123,26 @@ public class LockService extends Service {
         }
     }
 
+    /** Do Not Disturb during study. Switched back off only if FocusLock switched it on. */
+    private void quiet(boolean studying) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (!nm.isNotificationPolicyAccessGranted()) return;
+        boolean ours = Store.p(this).getBoolean("dnd", false);
+        if (studying) {
+            if (nm.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_ALL) {
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+                Store.p(this).edit().putBoolean("dnd", true).apply();
+            }
+        } else if (ours) {
+            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
+            Store.p(this).edit().putBoolean("dnd", false).apply();
+        }
+    }
+
     private void check() {
         readEvents();
         Schedule.State st = Store.state(this);
+        quiet(st.active && !st.onBreak);
         if (!st.active) return;
         for (String pkg : resumed.values()) {
             if (!blocked(pkg, st)) continue;
