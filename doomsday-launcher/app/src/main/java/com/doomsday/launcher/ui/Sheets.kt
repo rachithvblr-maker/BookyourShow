@@ -1,0 +1,210 @@
+package com.doomsday.launcher.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.doomsday.launcher.LauncherViewModel
+import com.doomsday.launcher.data.AppEntry
+import com.doomsday.launcher.data.PerformanceMode
+
+/** Dimmed scrim with a frosted panel that springs up from the bottom. */
+@Composable
+private fun GlassSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 420f)) }
+    val silent = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xB3000000))
+            .clickable(silent, indication = null, onClick = onDismiss),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            Modifier
+                .navigationBarsPadding()
+                .padding(14.dp)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationY = (1f - enter.value) * 220.dp.toPx()
+                    alpha = enter.value.coerceIn(0f, 1f)
+                }
+                .glass(RoundedCornerShape(28.dp), Doom.GlassSolid)
+                // Swallows taps so they do not reach the scrim.
+                .clickable(remember { MutableInteractionSource() }, indication = null) {}
+                .padding(vertical = 12.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun MenuRow(label: String, detail: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 15.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, color = Doom.Titanium, fontSize = 16.sp)
+        if (detail != null) Text(detail, color = Doom.Emerald, fontSize = 13.sp)
+    }
+}
+
+@Composable
+fun AppMenu(app: AppEntry, viewModel: LauncherViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = viewModel.prefs
+    GlassSheet(onDismiss) {
+        Text(
+            app.label,
+            color = Doom.Emerald,
+            fontSize = 13.sp,
+            letterSpacing = 3.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+        )
+        MenuRow(if (app.key in prefs.pinned) "Unpin from Home" else "Pin to Home") {
+            prefs.togglePinned(app.key)
+            onDismiss()
+        }
+        MenuRow("Icon Style", if (prefs.isTinted(app.key)) "Titanium" else "Original") {
+            prefs.toggleStyle(app.key)
+        }
+        MenuRow("App Info") {
+            context.safeStart(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", app.component.packageName, null)
+                )
+            )
+            onDismiss()
+        }
+        MenuRow("Hide") {
+            prefs.setHidden(app.key, true)
+            onDismiss()
+        }
+    }
+}
+
+fun Context.safeStart(intent: Intent) {
+    try {
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+        android.widget.Toast.makeText(this, "Not available on this device", android.widget.Toast.LENGTH_SHORT).show()
+    } catch (_: SecurityException) {
+        android.widget.Toast.makeText(this, "Android blocked this action", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = Doom.Titanium, fontSize = 15.sp)
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = Doom.DeepEmerald,
+                checkedThumbColor = Doom.Titanium,
+                uncheckedTrackColor = Doom.Obsidian
+            )
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        color = Doom.Emerald,
+        fontSize = 11.sp,
+        letterSpacing = 3.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 8.dp)
+    )
+}
+
+@Composable
+fun SettingsSheet(viewModel: LauncherViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = viewModel.prefs
+    GlassSheet(onDismiss) {
+        Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+            SectionTitle("PERFORMANCE")
+            Row(Modifier.padding(horizontal = 18.dp)) {
+                PerformanceMode.entries.forEach { mode ->
+                    val selected = prefs.mode == mode
+                    Text(
+                        mode.label,
+                        color = if (selected) Doom.Obsidian else Doom.Titanium,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp)
+                            .glass(CircleShape, if (selected) Doom.Emerald else Doom.Obsidian)
+                            .clickable { prefs.updateMode(mode) }
+                            .padding(vertical = 11.dp)
+                    )
+                }
+            }
+            SectionTitle("APPEARANCE")
+            ToggleRow("Titanium tint on all icons", prefs.tintIcons) { prefs.updateTintAll(it) }
+            ToggleRow("DOOMSDAY emblem", prefs.showEmblem) { prefs.updateEmblem(it) }
+            ToggleRow("Tilt the eclipse with the phone", prefs.tilt) { prefs.updateTilt(it) }
+            SectionTitle("SYSTEM")
+            MenuRow("Set as default home app") {
+                context.safeStart(Intent(Settings.ACTION_HOME_SETTINGS))
+            }
+            val hidden = viewModel.apps.filter { it.key in prefs.hidden }
+            if (hidden.isNotEmpty()) {
+                SectionTitle("HIDDEN APPS")
+                hidden.forEach { app ->
+                    MenuRow(app.label, "Unhide") { prefs.setHidden(app.key, false) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
