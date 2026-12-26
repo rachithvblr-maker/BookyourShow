@@ -2,7 +2,7 @@ package com.focuslock;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ComponentName;
+import android.app.AppOpsManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -52,6 +52,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         showingTimer = null;
+        if (serviceOn()) LockService.ensureRunning(this);
         if (intro) handler.postDelayed(endIntro, 2800); else handler.post(tick);
     }
 
@@ -166,9 +167,14 @@ public class MainActivity extends Activity {
     private void buildSetup() {
         page();
         text("FocusLock", 32);
-        if (!serviceOn()) {
-            text("Step 1: turn on FocusLock under Accessibility, Installed apps.", 16);
-            button("Open Accessibility settings", v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        if (!usageOn()) {
+            text("Allow Usage access so FocusLock knows which app is open.", 16);
+            button("Allow Usage access", v -> startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            text("Allow Display over other apps so FocusLock can cover a locked app.", 16);
+            button("Allow Display over other apps", v -> startActivity(new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + getPackageName()))));
         }
         EditText study = number("Study minutes (1 to 240)", "study2", 60);
         EditText brk = number("Break minutes (1 to 60, used only with 2 or more sessions)", "brk2", 10);
@@ -186,7 +192,7 @@ public class MainActivity extends Activity {
         else button("Pair with parent phone", v -> pair());
         button("Start lock", v -> {
             int s = read(study), b = read(brk), n = read(sessions);
-            if (!serviceOn()) { toast("Turn on the Accessibility service first"); return; }
+            if (!serviceOn()) { toast("Allow both permissions first"); return; }
             if (s < 1 || s > 240 || b < 1 || b > 60 || n < 1 || n > 8) { toast("Check the numbers"); return; }
             new AlertDialog.Builder(this)
                     .setTitle("Lock until " + timeAfter(Schedule.totalMs(s, b, n)) + "?")
@@ -194,6 +200,7 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Lock", (d, w) -> {
                         Store.p(this).edit().putInt("study2", s).putInt("brk2", b).putInt("sessions2", n).apply();
                         Store.start(this, s, b, n, strict.isChecked());
+                        LockService.ensureRunning(this);
                         refresh();
                     })
                     .setNegativeButton("Cancel", null).show();
@@ -260,10 +267,14 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Cancel", null).show();
     }
 
+    private boolean usageOn() {
+        AppOpsManager ops = getSystemService(AppOpsManager.class);
+        return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), getPackageName())
+                == AppOpsManager.MODE_ALLOWED;
+    }
+
     private boolean serviceOn() {
-        String on = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-        ComponentName me = new ComponentName(this, LockService.class);
-        return on != null && (on.contains(me.flattenToString()) || on.contains(me.flattenToShortString()));
+        return usageOn() && Settings.canDrawOverlays(this);
     }
 
     private static int read(EditText e) {

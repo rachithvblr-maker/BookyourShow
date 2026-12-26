@@ -1,23 +1,34 @@
 package com.focuslock;
 
-import android.accessibilityservice.AccessibilityService;
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.app.usage.UsageEvents;
+import android.app.usage.UsageStatsManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.telecom.TelecomManager;
-import android.view.accessibility.AccessibilityEvent;
-import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.accessibility.AccessibilityWindowInfo;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class LockService extends AccessibilityService {
+/** Watches which app is in front using Usage access. It cannot read or control the screen. */
+public class LockService extends Service {
     static final String GEMINI = "com.google.android.apps.bard";
     static final String GOOGLE = "com.google.android.googlequicksearchbox";
 
@@ -36,59 +47,96 @@ public class LockService extends AccessibilityService {
             "com.google.android.apps.safetyhub", GEMINI));
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private String googleScreen = "";
-    private long lastBlock;
-
     private final ExecutorService net = Executors.newSingleThreadExecutor();
-    private final Runnable listen = new Runnable() {
-        @Override public void run() {
-            net.execute(() -> Remote.poll(getApplicationContext()));
-            handler.postDelayed(this, 15000);
+    /** Screens currently in front (more than one in split screen): "package/activity" to package. */
+    private final Map<String, String> resumed = new HashMap<>();
+    private String googleScreen = "";
+    private long lastQuery, lastBlock, lastPoll, lastAlarm;
+
+    static void ensureRunning(Context c) {
+        try {
+            c.startForegroundService(new Intent(c, LockService.class));
+        } catch (RuntimeException ignored) {
+            // Android refused a background start; the next alarm or app open retries.
         }
-    };
+    }
 
     private final Runnable tick = new Runnable() {
-        @Override public void run() { check(); handler.postDelayed(this, 1000); }
+        @Override public void run() {
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastPoll > 15000) {
+                lastPoll = now;
+                net.execute(() -> Remote.poll(getApplicationContext()));
+            }
+            if (now - lastAlarm > 10000) { lastAlarm = now; armAlarm(); }
+            check();
+            handler.postDelayed(this, 500);
+        }
     };
 
-    @Override protected void onServiceConnected() { handler.removeCallbacks(tick); handler.post(tick);
-        handler.removeCallbacks(listen); handler.post(listen); }
-    @Override public void onInterrupt() { }
-    @Override public void onDestroy() { handler.removeCallbacks(tick); handler.removeCallbacks(listen); net.shutdown(); super.onDestroy(); }
+    @Override public void onCreate() {
+        super.onCreate();
+        NotificationChannel ch = new NotificationChannel("lock", "FocusLock", NotificationManager.IMPORTANCE_LOW);
+        getSystemService(NotificationManager.class).createNotificationChannel(ch);
+        Notification n = new Notification.Builder(this, "lock")
+                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setContentTitle("FocusLock is running")
+                .setOngoing(true).build();
+        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(1, n);
+        handler.post(tick);
+    }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
-        if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                && e.getPackageName() != null && GOOGLE.contentEquals(e.getPackageName())
-                && e.getClassName() != null) {
-            String n = e.getClassName().toString();
-            if (n.startsWith("com.google.")) googleScreen = n.toLowerCase();
+    @Override public int onStartCommand(Intent i, int flags, int id) { return START_STICKY; }
+    @Override public IBinder onBind(Intent i) { return null; }
+    @Override public void onDestroy() { handler.removeCallbacks(tick); net.shutdown(); super.onDestroy(); }
+
+    /** Brings the lock back within about 30 seconds if the phone stops it. */
+    private void armAlarm() {
+        AlarmManager a = getSystemService(AlarmManager.class);
+        PendingIntent p = PendingIntent.getBroadcast(this, 0, new Intent(this, Watchdog.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        long at = SystemClock.elapsedRealtime() + 30000;
+        if (Build.VERSION.SDK_INT < 31 || a.canScheduleExactAlarms())
+            a.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, p);
+        else a.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, p);
+    }
+
+    private void readEvents() {
+        long now = System.currentTimeMillis();
+        // Look back an hour on the first read so an already open app is noticed.
+        long from = lastQuery == 0 || lastQuery > now ? now - 3600000 : lastQuery - 2000;
+        UsageEvents events = getSystemService(UsageStatsManager.class).queryEvents(from, now);
+        lastQuery = now;
+        if (events == null) return;
+        UsageEvents.Event e = new UsageEvents.Event();
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e);
+            String pkg = e.getPackageName(), cls = String.valueOf(e.getClassName());
+            int type = e.getEventType();
+            if (type == UsageEvents.Event.ACTIVITY_RESUMED) {
+                resumed.put(pkg + "/" + cls, pkg);
+                if (GOOGLE.equals(pkg)) googleScreen = cls.toLowerCase();
+            } else if (type == UsageEvents.Event.ACTIVITY_PAUSED || type == 23 /* stopped */) {
+                resumed.remove(pkg + "/" + cls);
+            }
         }
-        check();
     }
 
     private void check() {
+        readEvents();
         Schedule.State st = Store.state(this);
         if (!st.active) return;
-        List<AccessibilityWindowInfo> windows = getWindows();
-        for (AccessibilityWindowInfo w : windows) {
-            if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION || w.isInPictureInPictureMode()) continue;
-            if (blockIfNeeded(w.getRoot(), st)) return;
+        for (String pkg : resumed.values()) {
+            if (!blocked(pkg, st)) continue;
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastBlock > 800) {
+                lastBlock = now;
+                startActivity(new Intent(this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+            }
+            return;
         }
-        blockIfNeeded(getRootInActiveWindow(), st);
-    }
-
-    private boolean blockIfNeeded(AccessibilityNodeInfo root, Schedule.State st) {
-        if (root == null || root.getPackageName() == null) return false;
-        String pkg = root.getPackageName().toString();
-        if (!blocked(pkg, st)) return false;
-        long now = System.currentTimeMillis();
-        if (now - lastBlock > 800) {
-            lastBlock = now;
-            performGlobalAction(GLOBAL_ACTION_HOME);
-            startActivity(new Intent(this, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
-        }
-        return true;
     }
 
     private boolean blocked(String pkg, Schedule.State st) {
