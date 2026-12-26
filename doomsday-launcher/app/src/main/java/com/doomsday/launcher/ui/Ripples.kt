@@ -24,6 +24,14 @@ import kotlinx.coroutines.flow.collectLatest
 private const val SLOTS = 16
 private const val LIFE_NANOS = 900_000_000L
 
+/** Where the finger is, for the particle gravity well. Plain fields: the frame loop polls them. */
+class TouchWell {
+    var x = 0f
+    var y = 0f
+    var down = false
+    var released = false
+}
+
 /** Fixed-size ripple pool: spawning overwrites the oldest slot. */
 @Stable
 class RippleField {
@@ -33,6 +41,17 @@ class RippleField {
     private var next = 0
     private var generation by mutableIntStateOf(0)
     private var now by mutableLongStateOf(0L)
+
+    val latestX: Float get() = xs[(next + SLOTS - 1) % SLOTS]
+    val latestY: Float get() = ys[(next + SLOTS - 1) % SLOTS]
+
+    /** 0..1 while the newest ripple is alive, 1 otherwise. */
+    fun latestAge(): Float {
+        val current = now
+        val start = born[(next + SLOTS - 1) % SLOTS]
+        if (start == 0L) return 1f
+        return ((current - start).toFloat() / LIFE_NANOS).coerceIn(0f, 1f)
+    }
 
     fun spawn(x: Float, y: Float) {
         xs[next] = x
@@ -70,19 +89,29 @@ fun rememberRippleField(): RippleField {
 }
 
 /** Watches touches on empty space without consuming them. */
-fun Modifier.rippleTouches(field: RippleField): Modifier = pointerInput(field) {
+fun Modifier.rippleTouches(field: RippleField, well: TouchWell): Modifier = pointerInput(field) {
     val spacing = 44.dp.toPx()
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = true)
         field.spawn(down.position.x, down.position.y)
+        well.x = down.position.x
+        well.y = down.position.y
+        well.down = true
         var last = down.position
-        while (true) {
-            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) break
-            if ((change.position - last).getDistance() > spacing) {
-                last = change.position
-                field.spawn(last.x, last.y)
+        try {
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                well.x = change.position.x
+                well.y = change.position.y
+                if ((change.position - last).getDistance() > spacing) {
+                    last = change.position
+                    field.spawn(last.x, last.y)
+                }
             }
+        } finally {
+            well.down = false
+            well.released = true
         }
     }
 }

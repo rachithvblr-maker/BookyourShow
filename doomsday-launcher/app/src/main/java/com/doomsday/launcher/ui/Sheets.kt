@@ -3,7 +3,6 @@ package com.doomsday.launcher.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -42,7 +41,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doomsday.launcher.LauncherViewModel
-import com.doomsday.launcher.data.AppEntry
 import com.doomsday.launcher.data.PerformanceMode
 
 /** Dimmed scrim with a frosted panel that springs up from the bottom. */
@@ -84,42 +82,6 @@ private fun MenuRow(label: String, detail: String? = null, onClick: () -> Unit) 
     ) {
         Text(label, color = Doom.Titanium, fontSize = 16.sp)
         if (detail != null) Text(detail, color = Doom.Emerald, fontSize = 13.sp)
-    }
-}
-
-@Composable
-fun AppMenu(app: AppEntry, viewModel: LauncherViewModel, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val prefs = viewModel.prefs
-    GlassSheet(onDismiss) {
-        Text(
-            app.label,
-            color = Doom.Emerald,
-            fontSize = 13.sp,
-            letterSpacing = 3.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
-        )
-        MenuRow(if (app.key in prefs.pinned) "Unpin from Home" else "Pin to Home") {
-            prefs.togglePinned(app.key)
-            onDismiss()
-        }
-        MenuRow("Icon Style", if (prefs.isTinted(app.key)) "Titanium" else "Original") {
-            prefs.toggleStyle(app.key)
-        }
-        MenuRow("App Info") {
-            context.safeStart(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", app.component.packageName, null)
-                )
-            )
-            onDismiss()
-        }
-        MenuRow("Hide") {
-            prefs.setHidden(app.key, true)
-            onDismiss()
-        }
     }
 }
 

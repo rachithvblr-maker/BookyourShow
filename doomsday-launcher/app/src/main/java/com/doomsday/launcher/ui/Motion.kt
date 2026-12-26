@@ -11,7 +11,9 @@ import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -24,7 +26,8 @@ import androidx.lifecycle.repeatOnLifecycle
  * so a new frame redraws or re-transforms without recomposing.
  */
 @Composable
-fun rememberAmbientClock(running: Boolean): FloatState {
+fun rememberAmbientClock(running: Boolean, onFrame: (Float) -> Unit = {}): FloatState {
+    val step by rememberUpdatedState(onFrame)
     val time = remember { mutableFloatStateOf(0f) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(running, owner) {
@@ -34,6 +37,7 @@ fun rememberAmbientClock(running: Boolean): FloatState {
             while (true) {
                 withFrameNanos { now ->
                     if (last != 0L) {
+                        step(((now - last) / 1_000_000_000f).coerceAtMost(0.033f))
                         // Wraps after 200π seconds, where every sine term lines up again.
                         time.floatValue = (time.floatValue + (now - last) / 1_000_000_000f) % 628.3185f
                     }

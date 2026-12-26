@@ -1,6 +1,7 @@
 package com.doomsday.launcher.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -37,6 +38,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doomsday.launcher.LauncherViewModel
 import com.doomsday.launcher.data.AppEntry
+import kotlinx.coroutines.launch
 
 /**
  * Lets a downward pull at the top of the grid drag the sheet closed.
@@ -65,7 +68,9 @@ import com.doomsday.launcher.data.AppEntry
 private class SheetScroll(
     private val progress: Animatable<Float, *>,
     private val drag: (Float) -> Unit,
-    private val settle: (Float) -> Unit
+    private val settle: (Float) -> Unit,
+    private val stretch: (Float) -> Unit,
+    private val release: (Float) -> Unit
 ) : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput || available.y >= 0f || progress.value >= 1f) return Offset.Zero
@@ -74,14 +79,19 @@ private class SheetScroll(
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
-        drag(available.y)
+        if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
+        if (available.y > 0f) drag(available.y) else stretch(available.y)
         return Offset(0f, available.y)
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         if (progress.value >= 1f) return Velocity.Zero
         settle(available.y)
+        return available
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        release(available.y)
         return available
     }
 }
@@ -93,8 +103,8 @@ fun AppDrawer(
     open: State<Boolean>,
     drag: (Float) -> Unit,
     settle: (Float) -> Unit,
-    onLaunch: (AppEntry, Rect) -> Unit,
-    onMenu: (AppEntry) -> Unit,
+    onLaunch: (AppEntry, Rect, Offset) -> Unit,
+    onMenu: (AppEntry, Offset) -> Unit,
     onSettings: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -110,7 +120,21 @@ fun AppDrawer(
     }
     val grid = rememberLazyGridState()
     val focus = LocalFocusManager.current
-    val connection = remember(progress) { SheetScroll(progress, drag, settle) }
+    val scope = rememberCoroutineScope()
+    val overscroll = remember { Animatable(0f) }
+    val connection = remember(progress) {
+        SheetScroll(
+            progress,
+            drag,
+            settle,
+            stretch = { delta -> scope.launch { overscroll.snapTo((overscroll.value + delta * 0.35f).coerceAtLeast(-260f)) } },
+            release = { velocity ->
+                scope.launch {
+                    overscroll.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 300f), velocity * 0.15f)
+                }
+            }
+        )
+    }
 
     LaunchedEffect(open.value) {
         if (!open.value) {
@@ -167,7 +191,7 @@ fun AppDrawer(
                     cursorBrush = SolidColor(Doom.Emerald),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = {
-                        results.firstOrNull()?.let { onLaunch(it, Rect.Zero) }
+                        results.firstOrNull()?.let { onLaunch(it, Rect.Zero, Offset.Zero) }
                     }),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -188,7 +212,7 @@ fun AppDrawer(
             columns = GridCells.Fixed(4),
             state = grid,
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().graphicsLayer { translationY = overscroll.value }
         ) {
             itemsIndexed(results, key = { _, app -> app.key }) { index, app ->
                 AppTile(
@@ -202,7 +226,12 @@ fun AppDrawer(
                         val delay = index.coerceAtMost(23) * 0.014f
                         val local = ((progress.value - 0.25f - delay) / 0.4f).coerceIn(0f, 1f)
                         alpha = local
-                        translationY = (1f - local) * 36.dp.toPx()
+                        scaleX = 0.55f + 0.45f * local
+                        scaleY = 0.55f + 0.45f * local
+                        rotationX = (1f - local) * 55f
+                        rotationY = (1f - local) * (index % 4 - 1.5f) * 18f
+                        cameraDistance = 10f * density
+                        translationY = (1f - local) * 70.dp.toPx()
                     }
                 )
             }

@@ -13,7 +13,9 @@ Every push to `main` that changes `doomsday-launcher/` builds a new APK and publ
 | Gesture | Action |
 |---|---|
 | Swipe up | App drawer |
-| Long-press an app | Pin, icon style, app info, hide |
+| Slide across the dock | Magnify icons |
+| Hold and drag empty space | Pull the particles |
+| Long-press an app | Radial menu: pin, style, info, hide |
 | Long-press empty space | Settings |
 | Tap or drag empty space | Ripple |
 

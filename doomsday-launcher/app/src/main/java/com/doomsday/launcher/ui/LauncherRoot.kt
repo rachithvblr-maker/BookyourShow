@@ -12,7 +12,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -29,9 +28,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -42,6 +42,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlurEffect
@@ -66,6 +70,8 @@ import com.doomsday.launcher.data.Glyph
 import com.doomsday.launcher.data.PerformanceMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.sin
 
 private const val BLUR_STEPS = 6
 
@@ -78,10 +84,8 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     val owner = LocalLifecycleOwner.current
 
     val drawer = remember { Animatable(0f) }
-    val flare = remember { Animatable(1f) }
     val settleScale = remember { Animatable(1f) }
-    val pulse = remember { Animatable(0f) }
-    var pulseOrigin by remember { mutableStateOf(Offset.Zero) }
+    var menuAnchor by remember { mutableStateOf(Offset.Zero) }
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var showSettings by remember { mutableStateOf(false) }
 
@@ -91,8 +95,12 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
 
     val saver = prefs.mode == PerformanceMode.BATTERY_SAVER
     val ultra = prefs.mode == PerformanceMode.ULTRA_120HZ
-    val time = rememberAmbientClock(running = !saver && !drawerCovers.value)
     val tilt = rememberTilt(enabled = !saver && prefs.tilt && !drawerCovers.value)
+    val stage = remember(tilt) { Stage(tilt) }
+    val pulse = stage.pulse
+    val swarm = remember { Swarm() }
+    val well = remember { TouchWell() }
+    val time = rememberAmbientClock(running = !saver && !drawerCovers.value) { swarm.step(it, well) }
     val ripples = rememberRippleField()
 
     fun animateDrawer(open: Boolean, velocity: Float = 0f) {
@@ -118,19 +126,21 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         animateDrawer(open, -velocity / height)
     }
 
-    fun openApp(app: AppEntry, bounds: Rect) {
+    fun openApp(app: AppEntry, bounds: Rect, point: Offset) {
         scope.launch {
-            pulseOrigin = if (bounds == Rect.Zero) Offset(view.width / 2f, view.height / 2f) else bounds.center
-            val animation = launch { pulse.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
-            delay(110)
+            stage.origin = if (point == Offset.Zero) Offset(view.width / 2f, view.height / 2f) else point
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            pulse.snapTo(0f)
+            val animation = launch { pulse.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+            delay(150)
             val intent = Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(ComponentName(app.component.packageName, app.component.className))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
             val options = ActivityOptions.makeScaleUpAnimation(
                 view,
-                pulseOrigin.x.toInt(),
-                pulseOrigin.y.toInt(),
+                stage.origin.x.toInt(),
+                stage.origin.y.toInt(),
                 bounds.width.toInt(),
                 bounds.height.toInt()
             )
@@ -148,20 +158,22 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         }
     }
 
-    fun openMenu(app: AppEntry) {
+    fun openMenu(app: AppEntry, point: Offset) {
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        menuAnchor = point
         menuApp = app
     }
 
-    // Eclipse flare and spring settle each time the launcher comes back into view.
-    DisposableEffect(owner) {
+    // Ignition, cascade and spring settle each time the launcher comes back into view.
+    DisposableEffect(owner, stage) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
+                    stage.arrival++
                     scope.launch {
                         pulse.snapTo(0f)
-                        flare.snapTo(0f)
-                        flare.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+                        stage.ignition.snapTo(0f)
+                        stage.ignition.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
                     }
                     scope.launch {
                         settleScale.snapTo(0.93f)
@@ -212,6 +224,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         }
     }
 
+    CompositionLocalProvider(LocalStage provides stage) {
     Box(Modifier.fillMaxSize().background(Doom.Obsidian)) {
         Box(
             Modifier
@@ -223,13 +236,13 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                     } else {
                         null
                     }
-                    alpha = 1f - 0.7f * p
+                    alpha = 1f - 0.78f * p
                     val launching = pulse.value
-                    val s = settleScale.value + 0.10f * launching
+                    val s = settleScale.value + 0.10f * launching * launching
                     scaleX = s
                     scaleY = s
                     transformOrigin = if (launching > 0f && size.width > 0f) {
-                        TransformOrigin(pulseOrigin.x / size.width, pulseOrigin.y / size.height)
+                        TransformOrigin(stage.origin.x / size.width, stage.origin.y / size.height)
                     } else {
                         TransformOrigin.Center
                     }
@@ -245,11 +258,11 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                         showSettings = true
                     })
                 }
-                .rippleTouches(ripples)
+                .rippleTouches(ripples, well)
         ) {
-            EclipseBackground(time, tilt, useShader = !saver)
+            EclipseBackground(time, stage, swarm, ripples, useShader = !saver)
             RippleCanvas(ripples)
-            HomeContent(viewModel, ::openApp, ::openMenu)
+            HomeContent(viewModel, time, !saver, ::openApp, ::openMenu)
         }
 
         AppDrawer(
@@ -263,56 +276,92 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
             onSettings = { showSettings = true }
         )
 
-        menuApp?.let { AppMenu(it, viewModel) { menuApp = null } }
+        menuApp?.let { RadialMenu(it, menuAnchor, viewModel) { menuApp = null } }
         if (showSettings) SettingsSheet(viewModel) { showSettings = false }
 
-        // Launch shockwave and return-home flare.
-        Canvas(Modifier.fillMaxSize()) {
-            val p = pulse.value
-            if (p > 0f && p < 1f) {
-                val radius = 28.dp.toPx() + size.height * 0.45f * p
-                drawCircle(Doom.Emerald, radius, pulseOrigin, alpha = (1f - p) * 0.9f, style = Stroke(3.dp.toPx()))
-                drawCircle(Doom.Emerald, radius * 0.82f, pulseOrigin, alpha = (1f - p) * 0.3f, style = Stroke(12.dp.toPx()))
-            }
-            val f = flare.value
-            if (f < 1f) {
-                val center = Offset(size.width / 2f, size.height * 0.43f)
-                drawRect(Doom.Obsidian, alpha = (1f - f * 1.6f).coerceIn(0f, 1f))
-                val radius = size.width * (0.33f + 0.9f * f)
-                drawCircle(Doom.Emerald, radius, center, alpha = 1f - f, style = Stroke(2.dp.toPx() + 10.dp.toPx() * (1f - f)))
-                drawCircle(Doom.Titanium, radius * 0.9f, center, alpha = 0.4f * (1f - f), style = Stroke(1.dp.toPx()))
-            }
-        }
+        BreachOverlay(stage)
     }
+    }
+}
+
+/** Shockwave from the tap point and a silver flash with tinted fringes. */
+@Composable
+private fun BreachOverlay(stage: Stage) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val band = 90.dp.toPx()
+                val flash = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.3f to Color(0x8000E676),
+                    0.5f to Color(0xF0F4F7F6),
+                    0.7f to Color(0x808A7CFF),
+                    1f to Color.Transparent,
+                    startY = -band / 2f,
+                    endY = band / 2f
+                )
+                val ring = Stroke(3.dp.toPx())
+                val halo = Stroke(16.dp.toPx())
+                val start = 24.dp.toPx()
+                onDrawBehind {
+                    val p = stage.pulse.value
+                    if (p > 0f && p < 1f) {
+                        val at = stage.origin
+                        val radius = start + size.height * 0.7f * p
+                        val fade = 1f - p
+                        drawCircle(Doom.Emerald, radius, at, alpha = fade, style = ring)
+                        drawCircle(Doom.Emerald, radius * 0.85f, at, alpha = fade * 0.3f, style = halo)
+                        drawCircle(Doom.Titanium, radius * 0.6f, at, alpha = fade * 0.5f, style = ring)
+                        translate(top = at.y) {
+                            scale(1f, 0.15f + sin(p * PI.toFloat()), pivot = Offset.Zero) {
+                                drawRect(flash, Offset(0f, -band / 2f), Size(size.width, band), alpha = fade * fade)
+                            }
+                        }
+                    }
+                }
+            }
+    )
 }
 
 @Composable
 private fun HomeContent(
     viewModel: LauncherViewModel,
-    onLaunch: (AppEntry, Rect) -> Unit,
-    onMenu: (AppEntry) -> Unit
+    time: FloatState,
+    live: Boolean,
+    onLaunch: (AppEntry, Rect, Offset) -> Unit,
+    onMenu: (AppEntry, Offset) -> Unit
 ) {
+    val stage = LocalStage.current
     val prefs = viewModel.prefs
     val apps = viewModel.apps
     val byKey = remember(apps) { apps.associateBy { it.key } }
     val pinned = prefs.pinned.mapNotNull { byKey[it] }.filter { it.key !in prefs.hidden }.take(12)
     val dock = remember(apps, prefs.hidden) {
-        listOf(Glyph.PHONE, Glyph.MESSAGES, Glyph.BROWSER, Glyph.CAMERA)
-            .mapNotNull { glyph -> apps.firstOrNull { it.glyph == glyph && it.key !in prefs.hidden } }
+        val visible = apps.filter { it.key !in prefs.hidden }
+        val chosen = listOf(Glyph.PHONE, Glyph.MESSAGES, Glyph.BROWSER, Glyph.CAMERA, Glyph.MUSIC)
+            .mapNotNull { glyph -> visible.firstOrNull { it.glyph == glyph } }
+        // Always five: fill any gap with Settings, then whatever comes next.
+        (chosen + visible.filter { it.glyph == Glyph.SETTINGS } + visible).distinct().take(5)
     }
 
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.height(36.dp))
-        DoomClock()
+        Spacer(Modifier.height(28.dp))
+        DoomClock(time, live, Modifier.floating(stage, 9.dp))
+        Spacer(Modifier.height(14.dp))
+        SystemStrip(time, Modifier.floating(stage, 7.dp))
         Spacer(Modifier.weight(1f))
-        Column(Modifier.padding(horizontal = 12.dp)) {
-            pinned.chunked(4).forEach { row ->
+        Column(Modifier.floating(stage, 6.dp).padding(horizontal = 12.dp)) {
+            pinned.chunked(4).forEachIndexed { rowIndex, row ->
                 Row(Modifier.fillMaxWidth()) {
-                    row.forEach { app ->
-                        AppTile(app, prefs.isTinted(app.key), viewModel.repository, onLaunch, onMenu, Modifier.weight(1f))
+                    row.forEachIndexed { column, app ->
+                        AppTile(
+                            app, prefs.isTinted(app.key), viewModel.repository, onLaunch, onMenu,
+                            Modifier.weight(1f), cascadeIndex = rowIndex * 2 + column
+                        )
                     }
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -321,28 +370,14 @@ private fun HomeContent(
         if (prefs.showEmblem) {
             Text(
                 "DOOMSDAY",
-                color = Doom.Titanium.copy(alpha = 0.35f),
+                color = Doom.Titanium.copy(alpha = 0.4f),
                 fontSize = 10.sp,
                 letterSpacing = 9.sp,
                 fontWeight = FontWeight.Black,
-                modifier = Modifier.padding(vertical = 12.dp)
+                modifier = Modifier.padding(vertical = 14.dp)
             )
         }
-        Row(
-            Modifier
-                .padding(horizontal = 16.dp)
-                .fillMaxWidth()
-                .glass(RoundedCornerShape(30.dp))
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            dock.forEach { app ->
-                AppTile(
-                    app, prefs.isTinted(app.key), viewModel.repository, onLaunch, onMenu,
-                    Modifier.weight(1f), showLabel = false
-                )
-            }
-        }
+        MagneticDock(dock, viewModel, onLaunch, onMenu, Modifier.padding(horizontal = 14.dp))
         Box(
             Modifier
                 .padding(top = 12.dp, bottom = 8.dp)

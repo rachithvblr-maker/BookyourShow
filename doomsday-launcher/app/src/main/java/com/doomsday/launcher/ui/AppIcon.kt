@@ -1,6 +1,22 @@
 package com.doomsday.launcher.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -59,9 +75,11 @@ private val TitaniumFilter = ColorFilter.colorMatrix(
 private val MonochromeFilter = ColorFilter.tint(Doom.Titanium)
 private val Squircle = RoundedCornerShape(32)
 
-/** Remembers where an icon sits without triggering recomposition. */
+/** Remembers where an icon sits and where it was touched, without recomposing. */
 private class BoundsHolder {
     var rect: Rect = Rect.Zero
+    var press: Offset = Offset.Zero
+    val point: Offset get() = rect.topLeft + press
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -70,27 +88,66 @@ fun AppTile(
     app: AppEntry,
     tinted: Boolean,
     repository: AppRepository,
-    onLaunch: (AppEntry, Rect) -> Unit,
-    onMenu: (AppEntry) -> Unit,
+    onLaunch: (AppEntry, Rect, Offset) -> Unit,
+    onMenu: (AppEntry, Offset) -> Unit,
     modifier: Modifier = Modifier,
-    showLabel: Boolean = true
+    showLabel: Boolean = true,
+    cascadeIndex: Int? = null
 ) {
+    val stage = LocalStage.current
     val bounds = remember { BoundsHolder() }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val glow = animateFloatAsState(if (pressed) 1f else 0f, spring(stiffness = 600f), label = "glow")
+    val enter = remember { Animatable(1f) }
+
+    LaunchedEffect(stage.arrival) {
+        if (cascadeIndex != null && stage.arrival > 0) {
+            enter.snapTo(0f)
+            delay(40L + cascadeIndex * 30L)
+            enter.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 360f))
+        }
+    }
 
     Column(
         modifier
+            .onGloballyPositioned { bounds.rect = it.boundsInRoot() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    bounds.press = awaitFirstDown(requireUnconsumed = false).position
+                }
+            }
             .graphicsLayer {
-                val s = if (pressed) 0.92f else 1f
-                scaleX = s
-                scaleY = s
+                val arrived = enter.value
+                var scale = (0.4f + 0.6f * arrived) * (1f - 0.1f * glow.value)
+                var shiftX = 0f
+                var shiftY = (1f - arrived) * 70.dp.toPx()
+                // Incursion breach: the tapped tile swells, the others recoil from it.
+                val breach = stage.pulse.value
+                if (breach > 0f && breach < 1f) {
+                    val away = bounds.rect.center - stage.origin
+                    val distance = away.getDistance()
+                    val wave = sin(breach * PI.toFloat())
+                    if (distance < bounds.rect.width * 0.6f) {
+                        scale *= 1f + 0.22f * wave
+                    } else {
+                        val push = 30.dp.toPx() * wave / (1f + distance / 320.dp.toPx())
+                        shiftX = away.x / distance * push
+                        shiftY += away.y / distance * push
+                        scale *= 1f - 0.08f * wave
+                    }
+                }
+                scaleX = scale
+                scaleY = scale
+                translationX = shiftX
+                translationY = shiftY
+                alpha = arrived.coerceIn(0f, 1f)
             }
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
-                onClick = { onLaunch(app, bounds.rect) },
-                onLongClick = { onMenu(app) }
+                onClick = { onLaunch(app, bounds.rect, bounds.point) },
+                onLongClick = { onMenu(app, bounds.point) }
             )
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -100,7 +157,14 @@ fun AppTile(
             app, tinted, repository,
             Modifier
                 .size(58.dp)
-                .onGloballyPositioned { bounds.rect = it.boundsInRoot() }
+                .drawBehind {
+                    val g = glow.value
+                    if (g > 0f) {
+                        drawCircle(Doom.Emerald, size.width * 0.82f, alpha = 0.22f * g)
+                        drawCircle(Doom.Emerald, size.width * 0.66f, alpha = 0.3f * g)
+                    }
+                }
+                .edgeLight(stage, ChamferTile)
         )
         if (showLabel) {
             Spacer(Modifier.height(6.dp))
@@ -119,7 +183,26 @@ fun AppTile(
 
 @Composable
 fun AppIcon(app: AppEntry, tinted: Boolean, repository: AppRepository, modifier: Modifier = Modifier) {
-    Box(modifier.glass(Squircle), contentAlignment = Alignment.Center) {
+    Box(
+        modifier
+            .clip(ChamferTile)
+            .background(Doom.Glass)
+            .drawWithCache {
+                val edge = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    0.5f to Color(0xF0F4F7F6),
+                    1f to Color.Transparent
+                )
+                val cut = size.minDimension * 0.22f
+                val line = 1.5.dp.toPx()
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(edge, Offset(cut, 0f), Size(size.width - cut * 2f, line))
+                    drawLine(Doom.Emerald, Offset(size.width - cut, size.height), Offset(size.width, size.height - cut), line * 2f)
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
         if (tinted && app.glyph != null) {
             GlyphIcon(app.glyph, Modifier.size(30.dp))
         } else {
