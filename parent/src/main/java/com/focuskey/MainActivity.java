@@ -34,6 +34,13 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         prefs = getSharedPreferences("key", MODE_PRIVATE);
         try { makeKeys(); } catch (Exception e) { throw new RuntimeException(e); }
+        if (b == null) {
+            showIntro();
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::showMain, 2800);
+        } else showMain();
+    }
+
+    private void showMain() {
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -62,6 +69,31 @@ public class MainActivity extends Activity {
             else command("LOCK", m);
         });
         status = text("", 18);
+    }
+
+    private void showIntro() {
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER);
+        box.setPadding((int) (32 * d), 0, (int) (32 * d), 0);
+        box.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF1B1F4B, 0xFF000000}));
+        String[] lines = {"\uD83D\uDD11", "Parent Key", "Help them focus, from anywhere."};
+        int[] sizes = {72, 36, 18};
+        for (int i = 0; i < 3; i++) {
+            TextView v = new TextView(this);
+            v.setText(lines[i]);
+            v.setTextSize(sizes[i]);
+            v.setTextColor(Color.WHITE);
+            v.setGravity(android.view.Gravity.CENTER);
+            v.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
+            v.setAlpha(0f);
+            v.setTranslationY(40 * d);
+            box.addView(v);
+            v.animate().alpha(1f).translationY(0f).setStartDelay(250 + i * 450L).setDuration(700).start();
+        }
+        setContentView(box);
     }
 
     private TextView text(String s, int size) {

@@ -31,13 +31,31 @@ public class MainActivity extends Activity {
     private LinearLayout root;
     private TextView title, clock;
     private Boolean showingTimer;
+    private boolean intro;
+    private TextView preview;
+    private EditText studyBox, breakBox, sessionBox;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() { refresh(); handler.postDelayed(this, 500); }
     };
 
-    @Override protected void onResume() { super.onResume(); showingTimer = null; handler.post(tick); }
-    @Override protected void onPause() { super.onPause(); handler.removeCallbacks(tick); }
+    private final Runnable endIntro = new Runnable() {
+        @Override public void run() { intro = false; handler.post(tick); }
+    };
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        intro = b == null && !Store.state(this).active;
+        if (intro) showIntro();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        showingTimer = null;
+        if (intro) handler.postDelayed(endIntro, 2800); else handler.post(tick);
+    }
+
+    @Override protected void onPause() { super.onPause(); handler.removeCallbacks(tick); handler.removeCallbacks(endIntro); }
     @Override public void onBackPressed() { if (!Store.state(this).active) super.onBackPressed(); }
 
     private void refresh() {
@@ -50,7 +68,47 @@ public class MainActivity extends Activity {
             long s = (st.leftMs + 999) / 1000;
             clock.setText(String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60));
             title.setText(st.onBreak ? "Break: apps are open" : "Study session " + st.session + ": stay with it");
+        } else {
+            updatePreview();
         }
+    }
+
+    private void showIntro() {
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER);
+        box.setPadding((int) (32 * d), 0, (int) (32 * d), 0);
+        box.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF1B1F4B, 0xFF000000}));
+        String[] lines = {"\uD83D\uDD12", "FocusLock", "Lock the noise. Finish the work."};
+        int[] sizes = {72, 36, 18};
+        for (int i = 0; i < 3; i++) {
+            TextView v = new TextView(this);
+            v.setText(lines[i]);
+            v.setTextSize(sizes[i]);
+            v.setTextColor(Color.WHITE);
+            v.setGravity(android.view.Gravity.CENTER);
+            v.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
+            v.setAlpha(0f);
+            v.setTranslationY(40 * d);
+            box.addView(v);
+            v.animate().alpha(1f).translationY(0f).setStartDelay(250 + i * 450L).setDuration(700).start();
+        }
+        setContentView(box);
+    }
+
+    private String timeAfter(long ms) {
+        return android.text.format.DateFormat.getTimeFormat(this).format(new Date(System.currentTimeMillis() + ms));
+    }
+
+    private void updatePreview() {
+        int s = read(studyBox), b = read(breakBox), n = read(sessionBox);
+        if (s < 1 || s > 240 || b < 1 || b > 60 || n < 1 || n > 8) { preview.setText("Check the numbers"); return; }
+        long total = Schedule.totalMs(s, b, n);
+        String parts = n == 1 ? s + " min study, no break"
+                : n + " x " + s + " min study + " + (n - 1) + " x " + b + " min break";
+        preview.setText("Ends at " + timeAfter(total) + "\n" + parts + " = " + total / 60000 + " min");
     }
 
     private void page() {
@@ -112,9 +170,12 @@ public class MainActivity extends Activity {
             text("Step 1: turn on FocusLock under Accessibility, Installed apps.", 16);
             button("Open Accessibility settings", v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         }
-        EditText study = number("Study minutes (1 to 240)", "study", 120);
-        EditText brk = number("Break minutes (1 to 60)", "brk", 20);
-        EditText sessions = number("Number of study sessions (1 to 8)", "sessions", 2);
+        EditText study = number("Study minutes (1 to 240)", "study2", 60);
+        EditText brk = number("Break minutes (1 to 60, used only with 2 or more sessions)", "brk2", 10);
+        EditText sessions = number("Number of study sessions (1 to 8)", "sessions2", 1);
+        studyBox = study; breakBox = brk; sessionBox = sessions;
+        preview = text("", 20);
+        updatePreview();
         CheckBox strict = new CheckBox(this);
         strict.setText("Strict: lock everything except Gemini and calls");
         strict.setTextColor(Color.WHITE);
@@ -127,11 +188,14 @@ public class MainActivity extends Activity {
             int s = read(study), b = read(brk), n = read(sessions);
             if (!serviceOn()) { toast("Turn on the Accessibility service first"); return; }
             if (s < 1 || s > 240 || b < 1 || b > 60 || n < 1 || n > 8) { toast("Check the numbers"); return; }
-            long end = System.currentTimeMillis() + Schedule.totalMs(s, b, n);
             new AlertDialog.Builder(this)
-                    .setTitle("Lock until " + android.text.format.DateFormat.getTimeFormat(this).format(new Date(end)) + "?")
+                    .setTitle("Lock until " + timeAfter(Schedule.totalMs(s, b, n)) + "?")
                     .setMessage("You will not be able to stop or change this.")
-                    .setPositiveButton("Lock", (d, w) -> { Store.start(this, s, b, n, strict.isChecked()); refresh(); })
+                    .setPositiveButton("Lock", (d, w) -> {
+                        Store.p(this).edit().putInt("study2", s).putInt("brk2", b).putInt("sessions2", n).apply();
+                        Store.start(this, s, b, n, strict.isChecked());
+                        refresh();
+                    })
                     .setNegativeButton("Cancel", null).show();
         });
     }
