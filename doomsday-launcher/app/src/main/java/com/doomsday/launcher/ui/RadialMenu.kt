@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -43,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doomsday.launcher.LauncherViewModel
 import com.doomsday.launcher.data.AppEntry
+import com.doomsday.launcher.data.RING_LIMIT
+import com.doomsday.launcher.data.dockApps
+import com.doomsday.launcher.data.ringApps
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -57,6 +61,10 @@ fun RadialMenu(app: AppEntry, anchor: Offset, viewModel: LauncherViewModel, onDi
     val density = LocalDensity.current
     val prefs = viewModel.prefs
     val open = remember { Animatable(0f) }
+    val ringKeys = ringApps(viewModel.apps, prefs).map { it.key }
+    val dockKeys = dockApps(viewModel.apps, prefs).map { it.key }
+    val onRing = app.key in ringKeys
+    val onDock = app.key in dockKeys
     LaunchedEffect(Unit) { open.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f)) }
 
     BoxWithConstraints(
@@ -107,7 +115,7 @@ fun RadialMenu(app: AppEntry, anchor: Offset, viewModel: LauncherViewModel, onDi
             val targetX = (anchor.x + cos(angle).toFloat() * reach - button / 2f).coerceIn(0f, width - button)
             val targetY = (anchor.y + sin(angle).toFloat() * reach - button / 2f).coerceIn(0f, height - button)
             val label = when (action) {
-                MenuAction.PIN -> if (app.key in prefs.pinned) "Unpin" else "Orbit Pin"
+                MenuAction.PIN -> if (onDock || onRing) "Remove" else "Add"
                 MenuAction.STYLE -> "Icon Tint"
                 MenuAction.INFO -> "App Info"
                 MenuAction.HIDE -> "Hide"
@@ -128,7 +136,12 @@ fun RadialMenu(app: AppEntry, anchor: Offset, viewModel: LauncherViewModel, onDi
                     .clickable(onClickLabel = label) {
                         view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                         when (action) {
-                            MenuAction.PIN -> prefs.togglePinned(app.key)
+                            MenuAction.PIN -> when {
+                                onDock -> prefs.saveDock(dockKeys - app.key)
+                                onRing -> prefs.saveRing(ringKeys - app.key)
+                                ringKeys.size < RING_LIMIT -> prefs.saveRing(ringKeys + app.key)
+                                else -> Toast.makeText(context, "Ring is full", Toast.LENGTH_SHORT).show()
+                            }
                             MenuAction.STYLE -> prefs.toggleStyle(app.key)
                             MenuAction.INFO -> context.safeStart(
                                 Intent(

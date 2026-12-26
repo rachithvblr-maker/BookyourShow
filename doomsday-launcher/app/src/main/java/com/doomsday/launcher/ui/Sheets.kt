@@ -33,6 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import android.widget.Toast
+import com.doomsday.launcher.wallpaper.applyLockScreen
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -131,7 +135,8 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-fun SettingsSheet(viewModel: LauncherViewModel, onDismiss: () -> Unit) {
+fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val prefs = viewModel.prefs
     GlassSheet(onDismiss) {
@@ -159,6 +164,15 @@ fun SettingsSheet(viewModel: LauncherViewModel, onDismiss: () -> Unit) {
             ToggleRow("DOOMSDAY emblem", prefs.showEmblem) { prefs.updateEmblem(it) }
             ToggleRow("Tilt the eclipse with the phone", prefs.tilt) { prefs.updateTilt(it) }
             SectionTitle("SYSTEM")
+            MenuRow("Add or remove home apps", onClick = onEditApps)
+            MenuRow("Set lock screen image") {
+                val app = context.applicationContext
+                scope.launch {
+                    val done = applyLockScreen(context)
+                    val message = if (done) "Lock screen updated" else "This phone blocked the lock screen change"
+                    Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
+                }
+            }
             MenuRow("SET DOOMSDAY WALLPAPER") {
                 context.safeStart(
                     Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(

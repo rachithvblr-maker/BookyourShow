@@ -32,10 +32,27 @@ class LauncherPrefs(context: Context) {
         private set
     var hidden by mutableStateOf(readSet("hidden"))
         private set
-    var pinned by mutableStateOf(
-        store.getString("pinned", "").orEmpty().split('\n').filter { it.isNotEmpty() }
-    )
+    /** Legacy pins; they seed the ring until it is first edited. */
+    val pinned: List<String> = readList("pinned").orEmpty()
+
+    /** Null until the user edits the list; after that it is exactly what they chose. */
+    var ring by mutableStateOf(readList("ring"))
         private set
+    var dock by mutableStateOf(readList("dock"))
+        private set
+
+    private fun readList(key: String): List<String>? =
+        store.getString(key, null)?.split('\n')?.filter { it.isNotEmpty() }
+
+    fun saveRing(keys: List<String>) {
+        ring = keys
+        store.edit().putString("ring", keys.joinToString("\n")).apply()
+    }
+
+    fun saveDock(keys: List<String>) {
+        dock = keys
+        store.edit().putString("dock", keys.joinToString("\n")).apply()
+    }
 
     private fun readSet(key: String): Set<String> =
         store.getStringSet(key, emptySet()).orEmpty().toSet()
@@ -71,10 +88,5 @@ class LauncherPrefs(context: Context) {
     fun setHidden(key: String, value: Boolean) {
         hidden = if (value) hidden + key else hidden - key
         store.edit().putStringSet("hidden", hidden).apply()
-    }
-
-    fun togglePinned(key: String) {
-        pinned = if (key in pinned) pinned - key else pinned + key
-        store.edit().putString("pinned", pinned.joinToString("\n")).apply()
     }
 }

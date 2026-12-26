@@ -19,6 +19,8 @@
         </intent>
     </queries>
 
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
     <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
 
     <application

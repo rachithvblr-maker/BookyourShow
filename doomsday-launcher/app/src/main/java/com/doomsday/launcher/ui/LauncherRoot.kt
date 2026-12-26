@@ -13,6 +13,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -66,7 +68,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.doomsday.launcher.LauncherViewModel
 import com.doomsday.launcher.data.AppEntry
-import com.doomsday.launcher.data.Glyph
+import com.doomsday.launcher.data.dockApps
+import com.doomsday.launcher.data.ringApps
 import com.doomsday.launcher.data.PerformanceMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -88,6 +91,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     var menuAnchor by remember { mutableStateOf(Offset.Zero) }
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showEditor by remember { mutableStateOf(false) }
 
     // These change only when a threshold is crossed, not on every animation frame.
     val drawerOpen = remember { derivedStateOf { drawer.value > 0.01f } }
@@ -191,6 +195,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 Lifecycle.Event.ON_STOP -> {
                     menuApp = null
                     showSettings = false
+                    showEditor = false
                     scope.launch {
                         drawer.snapTo(0f)
                         pulse.snapTo(0f)
@@ -206,6 +211,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     LaunchedEffect(viewModel.homeSignal) {
         if (viewModel.homeSignal > 0) {
             menuApp = null
+            showEditor = false
             showSettings = false
             drawer.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 420f))
         }
@@ -215,6 +221,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     BackHandler {
         when {
             menuApp != null -> menuApp = null
+            showEditor -> showEditor = false
             showSettings -> showSettings = false
             drawerOpen.value -> animateDrawer(false)
         }
@@ -282,7 +289,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         ) {
             EclipseBackground(time, stage, swarm, ripples, useShader = !saver)
             RippleCanvas(ripples)
-            HomeContent(viewModel, orbit, time, ::openApp, ::openMenu)
+            HomeContent(viewModel, orbit, time, ::openApp, ::openMenu) { showEditor = true }
         }
 
         AppDrawer(
@@ -297,7 +304,16 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         )
 
         menuApp?.let { RadialMenu(it, menuAnchor, viewModel) { menuApp = null } }
-        if (showSettings) SettingsSheet(viewModel) { showSettings = false }
+        if (showSettings) {
+            SettingsSheet(
+                viewModel,
+                onEditApps = {
+                    showSettings = false
+                    showEditor = true
+                }
+            ) { showSettings = false }
+        }
+        if (showEditor) HomeEditor(viewModel) { showEditor = false }
 
         BreachOverlay(stage)
     }
@@ -356,26 +372,14 @@ private fun HomeContent(
     orbit: OrbitState,
     time: FloatState,
     onLaunch: (AppEntry, Rect, Offset) -> Unit,
-    onMenu: (AppEntry, Offset) -> Unit
+    onMenu: (AppEntry, Offset) -> Unit,
+    onEdit: () -> Unit
 ) {
     val stage = LocalStage.current
     val prefs = viewModel.prefs
     val apps = viewModel.apps
-    val dock = remember(apps, prefs.hidden) {
-        val visible = apps.filter { it.key !in prefs.hidden }
-        val chosen = listOf(Glyph.PHONE, Glyph.MESSAGES, Glyph.CAMERA, Glyph.BROWSER, Glyph.MUSIC)
-            .mapNotNull { glyph -> visible.firstOrNull { it.glyph == glyph } }
-        // Always five: fill any gap with Settings, then whatever comes next.
-        (chosen + visible.filter { it.glyph == Glyph.SETTINGS } + visible).distinct().take(5)
-    }
-    // Pinned apps lead the ring; others fill it up to eight.
-    val ring = remember(apps, prefs.pinned, prefs.hidden) {
-        val visible = apps.filter { it.key !in prefs.hidden }
-        val byKey = visible.associateBy { it.key }
-        val pinned = prefs.pinned.mapNotNull { byKey[it] }.take(12)
-        val filler = visible.filter { it !in dock && it !in pinned }.take((8 - pinned.size).coerceAtLeast(0))
-        pinned + filler
-    }
+    val dock = remember(apps, prefs.hidden, prefs.dock) { dockApps(apps, prefs) }
+    val ring = remember(apps, prefs.hidden, prefs.ring, prefs.dock) { ringApps(apps, prefs) }
 
     Box(Modifier.fillMaxSize()) {
         // Full screen, so the sphere lines up with the rings painted behind it.
@@ -401,6 +405,20 @@ private fun HomeContent(
                 BatteryArc(time)
             }
             Spacer(Modifier.weight(1f))
+            Text(
+                "+  EDIT APPS",
+                color = Doom.Emerald,
+                fontSize = 11.sp,
+                letterSpacing = 3.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .padding(bottom = 10.dp)
+                    .floating(stage, 5.dp)
+                    .edgeLight(stage, CircleShape)
+                    .glass(CircleShape)
+                    .clickable(onClick = onEdit)
+                    .padding(horizontal = 18.dp, vertical = 9.dp)
+            )
             if (prefs.showEmblem) {
                 Text(
                     "DOOMSDAY",

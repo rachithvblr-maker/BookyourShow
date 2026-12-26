@@ -142,6 +142,9 @@ fun OrbitRing(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 24.dp)
             )
+            OrbitTrack(time, near = false)
+            OrbitTrack(time, near = true)
+            Reticle(time)
         }
     ) { measurables, constraints ->
         val width = constraints.maxWidth
@@ -154,6 +157,11 @@ fun OrbitRing(
         val tiles = List(count) { measurables[it + 1].measure(Constraints.fixed(tileSize, tileSize)) }
         val pool = measurables[count + 1].measure(loose)
         val label = measurables[count + 2].measure(loose)
+        val full = Constraints.fixed(width, height)
+        val farTrack = measurables[count + 3].measure(full)
+        val nearTrack = measurables[count + 4].measure(full)
+        val reticleSize = 104.dp.roundToPx()
+        val reticle = measurables[count + 5].measure(Constraints.fixed(reticleSize, reticleSize))
 
         layout(width, height) {
             val cx = width / 2f
@@ -164,6 +172,12 @@ fun OrbitRing(
 
             core.placeWithLayer((cx - coreSize / 2f).roundToInt(), (cy - coreSize / 2f).roundToInt(), 0f)
             pool.placeWithLayer((cx - pool.width / 2f).roundToInt(), (cy + ringY * 0.72f).roundToInt(), 0.5f)
+
+            farTrack.place(0, 0, -2f)
+            nearTrack.place(0, 0, 0.01f)
+            if (count > 0) {
+                reticle.place((cx - reticleSize / 2f).roundToInt(), (cy + ringY - reticleSize / 2f).roundToInt(), 0.6f)
+            }
 
             tiles.forEachIndexed { index, tile ->
                 val theta = (index - position) * 2f * PI.toFloat() / count
@@ -183,6 +197,71 @@ fun OrbitRing(
             label.placeWithLayer((cx - label.width / 2f).roundToInt(), (cy + ringY + tileSize * 0.72f).roundToInt(), 2f)
         }
     }
+}
+
+/** Half of the orbit path, with a comet running along it. */
+@Composable
+private fun OrbitTrack(time: FloatState, near: Boolean) {
+    Box(
+        Modifier.drawWithCache {
+            val rx = size.width * RING_X
+            val ry = size.width * RING_Y
+            val cx = size.width / 2f
+            val cy = size.height * CORE_HEIGHT
+            val topLeft = Offset(cx - rx, cy - ry)
+            val box = Size(rx * 2f, ry * 2f)
+            val start = if (near) 0f else 180f
+            val line = Stroke(1.2.dp.toPx())
+            val soft = Stroke(6.dp.toPx())
+            val dot = 3.dp.toPx()
+            onDrawBehind {
+                val strength = if (near) 1f else 0.4f
+                drawArc(Doom.Emerald, start, 180f, false, topLeft, box, alpha = 0.10f * strength, style = soft)
+                drawArc(Doom.Emerald, start, 180f, false, topLeft, box, alpha = 0.45f * strength, style = line)
+                val head = time.floatValue * 1.1f
+                for (i in 0 until 14) {
+                    val a = (head - i * 0.045f) % (2f * PI.toFloat())
+                    val angle = if (a < 0f) a + 2f * PI.toFloat() else a
+                    if ((angle < PI.toFloat()) == near) {
+                        val fade = 1f - i / 14f
+                        drawCircle(
+                            Doom.Titanium,
+                            dot * fade,
+                            Offset(cx + cos(angle) * rx, cy + sin(angle) * ry),
+                            alpha = fade * strength
+                        )
+                    }
+                }
+            }
+        }
+    )
+}
+
+/** Turning brackets that lock on to the front app. */
+@Composable
+private fun Reticle(time: FloatState) {
+    Box(
+        Modifier
+            .graphicsLayer {
+                rotationZ = time.floatValue * 40f
+                val beat = 1f + 0.04f * sin(time.floatValue * 3f)
+                scaleX = beat
+                scaleY = beat
+            }
+            .drawWithCache {
+                val inset = 4.dp.toPx()
+                val corner = Offset(inset, inset)
+                val box = Size(size.width - inset * 2f, size.height - inset * 2f)
+                val thick = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round)
+                val glow = Stroke(8.dp.toPx(), cap = StrokeCap.Round)
+                onDrawBehind {
+                    for (i in 0 until 3) {
+                        drawArc(Doom.Emerald, i * 120f, 46f, false, corner, box, alpha = 0.22f, style = glow)
+                        drawArc(Doom.Emerald, i * 120f, 46f, false, corner, box, style = thick)
+                    }
+                }
+            }
+    )
 }
 
 /** The sphere itself, with accretion arcs and astrolabe rings turning on the GPU. */

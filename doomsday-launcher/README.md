@@ -12,6 +12,10 @@ Every push to `main` that changes `doomsday-launcher/` builds a new APK and publ
 ## Live wallpaper
 Long-press empty space, then **SET DOOMSDAY WALLPAPER**.
 
+## Home apps
+Tap **+ EDIT APPS** to choose what sits on the orbit ring (up to 12) and in the dock (up to 5).
+Settings also has **Set lock screen image**, which replaces your lock screen wallpaper.
+
 ## Gestures
 | Gesture | Action |
 |---|---|
