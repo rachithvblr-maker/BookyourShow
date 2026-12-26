@@ -24,8 +24,8 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Build APKs
+        run: ./gradlew assembleDebug assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug
@@ -35,7 +35,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk DoomsdayLauncher.apk
+          cp app/build/outputs/apk/release/app-release.apk DoomsdayLauncher.apk
           gh release create "doomsday-v1.0.${{ github.run_number }}" DoomsdayLauncher.apk \
             --title "Doomsday Launcher 1.0.${{ github.run_number }}" \
             --notes "Download DoomsdayLauncher.apk on your phone and install it." \
