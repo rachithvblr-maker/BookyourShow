@@ -249,7 +249,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                     // The core tips back and recedes as the index drops in.
                     val s = (settleScale.value + 0.10f * launching * launching) * (1f - 0.14f * p)
                     rotationX = 26f * p
-                    cameraDistance = 14f * density
+                    cameraDistance = 14f * this.density
                     scaleX = s
                     scaleY = s
                     transformOrigin = if (launching > 0f && size.width > 0f) {
