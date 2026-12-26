@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Parent Key">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Parent Key</title>
+<style>
+body{margin:0;background:#000;color:#fff;font:17px -apple-system,system-ui,sans-serif;text-align:center;padding:calc(env(safe-area-inset-top) + 24px) 24px 24px}
+button,input{font:inherit;border-radius:12px;border:0;padding:14px;box-sizing:border-box;width:100%;margin:8px 0;background:#262a3b;color:#fff}
+.go{background:#3d6bff;font-size:24px;font-weight:600}
+#code{font-size:30px;font-weight:700;letter-spacing:2px;user-select:all;-webkit-user-select:all}
+#status{min-height:48px;color:#ffc857}
+#intro{position:fixed;inset:0;background:linear-gradient(135deg,#1b1f4b,#000);display:flex;flex-direction:column;justify-content:center;animation:out .5s 2.3s forwards}
+#intro div{opacity:0;animation:up .7s forwards}
+@keyframes up{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+@keyframes out{to{opacity:0;visibility:hidden}}
+</style></head><body>
+<div id="intro"><div style="font-size:72px;animation-delay:.2s">🔑</div><div style="font-size:36px;animation-delay:.6s">Parent Key</div><div style="animation-delay:1s">Help them focus, from anywhere.</div></div>
+<h1>Parent Key</h1>
+<div>Pairing code (type it in the student's FocusLock)</div>
+<div id="code"></div>
+<button id="pair">Send pairing key</button>
+<button id="unlock" class="go">UNLOCK</button>
+<p>Lock for how many minutes? (1 to 240)</p>
+<input id="mins" type="number" inputmode="numeric" value="60" min="1" max="240">
+<button id="lock">LOCK</button>
+<p id="status"></p>
+<script src="key.js"></script>
+<script>
+const $=i=>document.getElementById(i),say=t=>$("status").textContent=t;
+let keys;
+async function send(msg){
+  const r=await fetch("https://ntfy.sh/focuslock-"+keys.code,{method:"POST",body:msg});
+  if(!r.ok)throw new Error("server said "+r.status);
+}
+async function command(cmd,min){
+  try{
+    say("Sending...");
+    const ts=Date.now();
+    await send(await signedCommand(keys.priv,cmd,min,ts));
+    say("Sent. Waiting for the student phone...");
+    for(let i=0;i<8;i++){
+      await new Promise(f=>setTimeout(f,5000));
+      const t=await(await fetch("https://ntfy.sh/focuslock-"+keys.code+"/json?poll=1&since=2m",{cache:"no-store"})).text();
+      if(t.includes('"ACK|'+ts+'"'))return say("Done on the student phone.");
+    }
+    say("No reply. Check that the student phone has internet and its screen is on.");
+  }catch(e){say("Failed: "+e.message)}
+}
+(async()=>{
+  try{
+    keys=JSON.parse(localStorage.getItem("parentkey"));
+    if(!keys){keys=await makeKeys();localStorage.setItem("parentkey",JSON.stringify(keys))}
+    $("code").textContent=keys.code;
+  }catch(e){return say("This phone's browser cannot save the key. Turn off Private Browsing.")}
+  $("pair").onclick=async()=>{try{await send("KEY|"+keys.pub);say("Pairing key sent. Now pair the student phone.")}catch(e){say("Failed: "+e.message)}};
+  $("unlock").onclick=()=>command("UNLOCK",0);
+  $("lock").onclick=()=>{const m=Number($("mins").value);if(!Number.isInteger(m)||m<1||m>240)return say("Enter 1 to 240 minutes");command("LOCK",m)};
+})();
+</script></body></html>
