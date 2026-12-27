@@ -42,7 +42,12 @@ jobs:
             --latest=false
       - name: Render previews of every design
         run: |
-          ./gradlew testDebugUnitTest --stacktrace
+          # The test runtime is downloaded on first use and that download sometimes drops.
+          for attempt in 1 2 3; do
+            ./gradlew testDebugUnitTest --stacktrace && break
+            [ "$attempt" = 3 ] && exit 1
+            sleep 30
+          done
           gh release upload "doomsday-v1.0.${{ github.run_number }}" app/build/previews/*.png
         env:
           GH_TOKEN: ${{ github.token }}
