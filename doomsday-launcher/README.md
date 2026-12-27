@@ -10,10 +10,10 @@ A personal Android home screen launcher (Android 9+) with an animated emerald ec
 Every push to `main` that changes `doomsday-launcher/` builds a new APK and publishes it as a `doomsday-v*` release.
 
 ## Live wallpaper
-Long-press empty space, then **SET DOOMSDAY WALLPAPER**.
+Long-press empty space, open **Launcher settings**, then tap **SET DOOMSDAY WALLPAPER**.
 
 ## Home apps
-Tap **+ EDIT APPS** to choose what sits on the orbit ring (up to 12) and in the dock (up to 5).
+Press and hold empty space, then tap **Edit apps** to choose what sits on the orbit ring (up to 12) and in the dock (up to 5).
 Settings also has **Set lock screen image**, which replaces your lock screen wallpaper.
 
 ## Gestures
@@ -24,7 +24,7 @@ Settings also has **Set lock screen image**, which replaces your lock screen wal
 | Slide across the dock | Magnify icons |
 | Hold and drag empty space | Pull the particles |
 | Long-press an app | Radial menu: pin, style, info, hide |
-| Long-press empty space | Settings |
+| Long-press empty space | Edit apps, launcher settings |
 | Tap or drag empty space | Ripple |
 
 `debug.keystore` is a throwaway debug key kept here so updates install over older builds. Do not use it for store releases.

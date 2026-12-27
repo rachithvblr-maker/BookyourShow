@@ -92,6 +92,15 @@ private fun MenuRow(label: String, detail: String? = null, onClick: () -> Unit) 
     }
 }
 
+/** What a long press on empty home space offers. */
+@Composable
+fun HomeMenu(onEditApps: () -> Unit, onSettings: () -> Unit, onDismiss: () -> Unit) {
+    GlassSheet(onDismiss) {
+        MenuRow("Edit apps", onClick = onEditApps)
+        MenuRow("Launcher settings", onClick = onSettings)
+    }
+}
+
 fun Context.safeStart(intent: Intent) {
     try {
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

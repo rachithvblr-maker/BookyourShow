@@ -13,8 +13,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -92,6 +90,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
+    var showHomeMenu by remember { mutableStateOf(false) }
 
     // These change only when a threshold is crossed, not on every animation frame.
     val drawerOpen = remember { derivedStateOf { drawer.value > 0.01f } }
@@ -196,6 +195,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                     menuApp = null
                     showSettings = false
                     showEditor = false
+                    showHomeMenu = false
                     scope.launch {
                         drawer.snapTo(0f)
                         pulse.snapTo(0f)
@@ -212,6 +212,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         if (viewModel.homeSignal > 0) {
             menuApp = null
             showEditor = false
+            showHomeMenu = false
             showSettings = false
             drawer.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 420f))
         }
@@ -222,6 +223,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         when {
             menuApp != null -> menuApp = null
             showEditor -> showEditor = false
+            showHomeMenu -> showHomeMenu = false
             showSettings -> showSettings = false
             drawerOpen.value -> animateDrawer(false)
         }
@@ -282,14 +284,14 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 .pointerInput(Unit) {
                     detectTapGestures(onLongPress = {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        showSettings = true
+                        showHomeMenu = true
                     })
                 }
                 .rippleTouches(ripples, well)
         ) {
             EclipseBackground(time, stage, swarm, ripples, useShader = !saver)
             RippleCanvas(ripples)
-            HomeContent(viewModel, orbit, time, ::openApp, ::openMenu) { showEditor = true }
+            HomeContent(viewModel, orbit, time, ::openApp, ::openMenu)
         }
 
         AppDrawer(
@@ -304,6 +306,19 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         )
 
         menuApp?.let { RadialMenu(it, menuAnchor, viewModel) { menuApp = null } }
+        if (showHomeMenu) {
+            HomeMenu(
+                onEditApps = {
+                    showHomeMenu = false
+                    showEditor = true
+                },
+                onSettings = {
+                    showHomeMenu = false
+                    showSettings = true
+                },
+                onDismiss = { showHomeMenu = false }
+            )
+        }
         if (showSettings) {
             SettingsSheet(
                 viewModel,
@@ -372,8 +387,7 @@ private fun HomeContent(
     orbit: OrbitState,
     time: FloatState,
     onLaunch: (AppEntry, Rect, Offset) -> Unit,
-    onMenu: (AppEntry, Offset) -> Unit,
-    onEdit: () -> Unit
+    onMenu: (AppEntry, Offset) -> Unit
 ) {
     val stage = LocalStage.current
     val prefs = viewModel.prefs
@@ -405,20 +419,6 @@ private fun HomeContent(
                 BatteryArc(time)
             }
             Spacer(Modifier.weight(1f))
-            Text(
-                "+  EDIT APPS",
-                color = Doom.Emerald,
-                fontSize = 11.sp,
-                letterSpacing = 3.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .padding(bottom = 10.dp)
-                    .floating(stage, 5.dp)
-                    .edgeLight(stage, CircleShape)
-                    .glass(CircleShape)
-                    .clickable(onClick = onEdit)
-                    .padding(horizontal = 18.dp, vertical = 9.dp)
-            )
             if (prefs.showEmblem) {
                 Text(
                     "DOOMSDAY",
