@@ -35,6 +35,9 @@ class ChargingActivity : Activity() {
         view.setOnClickListener { finish() }
         setContentView(view)
 
+        val prefs = getSharedPreferences("doomsday", Context.MODE_PRIVATE)
+        if (savedInstanceState == null && prefs.getBoolean("chargeSound", true)) ChargeSound.play(this)
+
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, view).apply {
             hide(WindowInsetsCompat.Type.systemBars())

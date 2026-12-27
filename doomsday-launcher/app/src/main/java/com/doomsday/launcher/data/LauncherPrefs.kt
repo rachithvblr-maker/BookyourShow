@@ -43,6 +43,21 @@ class LauncherPrefs(context: Context) {
         store.edit().putBoolean("hotspot", value).apply()
     }
 
+    var wifi by mutableStateOf(store.getBoolean("wifi", true))
+        private set
+    var chargeSound by mutableStateOf(store.getBoolean("chargeSound", true))
+        private set
+
+    fun updateWifi(value: Boolean) {
+        wifi = value
+        store.edit().putBoolean("wifi", value).apply()
+    }
+
+    fun updateChargeSound(value: Boolean) {
+        chargeSound = value
+        store.edit().putBoolean("chargeSound", value).apply()
+    }
+
     /** Apps whose icon style is the opposite of [tintIcons]. */
     var styleExceptions by mutableStateOf(readSet("exceptions"))
         private set

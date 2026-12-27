@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.doomsday.launcher.charging.ChargingActivity
+import com.doomsday.launcher.hotspot.EXTRA_RECEIVING
 import com.doomsday.launcher.hotspot.HotspotActivity
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
@@ -177,6 +178,7 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
             ToggleRow("Tilt the eclipse with the phone", prefs.tilt) { prefs.updateTilt(it) }
             SectionTitle("CHARGING")
             ToggleRow("Doomsday charging animation", prefs.charging) { prefs.updateCharging(it) }
+            ToggleRow("Charging sound", prefs.chargeSound) { prefs.updateChargeSound(it) }
             MenuRow("Preview it") { context.safeStart(Intent(context, ChargingActivity::class.java)) }
             MenuRow(
                 "Show over lock screen and apps",
@@ -193,6 +195,11 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
             SectionTitle("HOTSPOT")
             ToggleRow("Broadcast animation", prefs.hotspot) { prefs.updateHotspot(it) }
             MenuRow("Preview broadcast") { context.safeStart(Intent(context, HotspotActivity::class.java)) }
+            SectionTitle("WI-FI")
+            ToggleRow("Receiving animation", prefs.wifi) { prefs.updateWifi(it) }
+            MenuRow("Preview receiving") {
+                context.safeStart(Intent(context, HotspotActivity::class.java).putExtra(EXTRA_RECEIVING, true))
+            }
             SectionTitle("SYSTEM")
             MenuRow("Add or remove home apps", onClick = onEditApps)
             MenuRow("Set lock screen image") {

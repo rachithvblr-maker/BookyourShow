@@ -22,6 +22,9 @@ Plug in while on the home screen to see it. For the lock screen and other apps, 
 ## Hotspot animation
 Plays when the hotspot comes on. It needs **Show over lock screen and apps** allowed if the home screen is not in front.
 
+## Wi-Fi animation and charging sound
+Turning Wi-Fi on plays a "receiving" animation. The charging animation has a power-up sound, muted on silent or vibrate.
+
 ## Gestures
 | Gesture | Action |
 |---|---|
