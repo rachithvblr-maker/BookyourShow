@@ -1,12 +1,12 @@
 package com.doomsday.launcher.wallpaper
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -215,13 +215,11 @@ internal class IncursionScene(
     private val centres = ArrayList<FloatArray>()
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val soft = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val tiled = Paint(Paint.FILTER_BITMAP_FLAG)
     private val globeShape = Path().apply { addCircle(0f, 0f, 1f, Path.Direction.CW) }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
         letterSpacing = 0.12f
     }
-    private val strip = Rect()
     private val target = RectF()
     private val disc = Path()
     private val night = Path()
@@ -229,7 +227,8 @@ internal class IncursionScene(
 
     private var r1 = 0f
     private var r2 = 0f
-    private var spin = 0f
+    private var now = 0f
+    private val brushes = HashMap<Bitmap, Paint>()
     // The line of approach, fixed for the whole countdown.
     private val ax = 0.30f
     private val ay = 0.954f
@@ -269,6 +268,7 @@ internal class IncursionScene(
         val detail = (w * 0.68f).toInt().coerceIn(64, 360)
         planets.fill(null)
         snapshots.fill(null)
+        brushes.clear()
         val job = {
             planets[0] = planet(0, detail)
             planets[1] = planet(1, detail)
@@ -371,7 +371,7 @@ internal class IncursionScene(
         val left = if (override != null) override.invoke() else IncursionClock.remaining()
         val cx = w / 2f
         val cy = h * 0.5f
-        spin = (t * 0.005f) % 1f
+        now = t
         if (left != null && left <= 0f && left > -600f) {
             val p = -left
             canvas.save()
@@ -423,19 +423,33 @@ internal class IncursionScene(
         canvas.restore()
     }
 
-    /** One turning layer, drawn as upright strips so it wraps like a sphere. */
+    /**
+     * One turning layer, drawn as upright strips so it wraps like a sphere. The strips are placed
+     * by moving the canvas, not by cutting out whole texture pixels, so slow turning stays smooth.
+     */
     private fun wrap(canvas: Canvas, image: Bitmap, turn: Float, x: Float, y: Float, r: Float) {
-        val around = image.width / 2
+        val brush = brushes.getOrPut(image) {
+            Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                shader = BitmapShader(image, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP)
+            }
+        }
+        val around = image.width / 2f
+        val tall = image.height.toFloat()
         for (i in 0 until STRIPS) {
             val a = -cos(i * PI.toFloat() / STRIPS)
             val b = -cos((i + 1) * PI.toFloat() / STRIPS)
-            val from = ((asin(a) / TAU + 0.25f + turn) % 1f) * around
+            val from = (asin(a) / TAU + 0.25f + turn) * around
             val wide = ((asin(b) - asin(a)) / TAU) * around
-            strip.set(from.toInt(), 0, (from + wide).toInt().coerceAtLeast(from.toInt() + 1), image.height)
-            target.set(x + a * r, y - r, x + b * r, y + r)
-            canvas.drawBitmap(image, strip, target, tiled)
+            canvas.save()
+            canvas.translate(x + a * r, y - r)
+            canvas.scale((b - a) * r / wide, 2f * r / tall)
+            canvas.translate(-from, 0f)
+            canvas.drawRect(from, 0f, from + wide, tall, brush)
+            canvas.restore()
         }
     }
+
+    private fun turnOf(perSecond: Float, start: Float) = (now * perSecond + start) % 1f
 
     private fun globe(canvas: Canvas, which: Int, x: Float, y: Float, r: Float) {
         val planet = planets[which]
@@ -444,9 +458,10 @@ internal class IncursionScene(
             canvas.drawCircle(x, y, r, paint)
             return
         }
-        val turn = if (which == 0) spin else (spin * 0.7f + 0.4f) % 1f
+        val turn = if (which == 0) turnOf(0.005f, 0f) else turnOf(0.0035f, 0.4f)
+        val cloudTurn = if (which == 0) turnOf(0.008f, 0f) else turnOf(0.0056f, 0.2f)
         wrap(canvas, planet.ground, turn, x, y, r)
-        wrap(canvas, planet.clouds, (turn * 1.6f) % 1f, x, y, r)
+        wrap(canvas, planet.clouds, cloudTurn, x, y, r)
         target.set(x - r, y - r, x + r, y + r)
         canvas.drawBitmap(planet.shade, null, target, smooth)
         // City lights only show on the night side.
