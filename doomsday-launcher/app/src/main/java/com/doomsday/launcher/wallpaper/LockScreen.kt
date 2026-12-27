@@ -23,6 +23,7 @@ suspend fun applyLockScreen(context: Context, id: String = Wallpaper.CITY.id): B
             val bitmap = Bitmap.createBitmap(size.x, size.y, Bitmap.Config.ARGB_8888)
             val scene = Wallpaper.of(id).create()
             scene.build(size.x.toFloat(), size.y.toFloat(), density)
+            if (scene is IncursionScene) Thread.sleep(1500)
             scene.render(Canvas(bitmap), 4.82f, 1f, batteryPercent(app))
             val result = WallpaperManager.getInstance(app)
                 .setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK)

@@ -132,7 +132,7 @@ class IncursionAlertActivity : Activity() {
 private class AlertView(context: Context, private val target: Long, private val place: String) : View(context) {
     private val born = SystemClock.uptimeMillis()
     private val dp = resources.displayMetrics.density
-    private val scene = IncursionScene(Worlds.EARTH_RED) { (target - System.currentTimeMillis()) / 1000f }
+    private val scene = IncursionScene(Worlds.EARTH_RED, { (target - System.currentTimeMillis()) / 1000f }, 120f)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)

@@ -193,6 +193,7 @@ class WallpaperPickerActivity : ComponentActivity() {
         val density = resources.displayMetrics.density * width / resources.displayMetrics.widthPixels
         scene.build(width.toFloat(), height.toFloat(), density)
         // A moment when the rings are open and the lightning is striking.
+        if (scene is IncursionScene) Thread.sleep(900)
         scene.render(Canvas(bitmap), 4.82f, 1f, 100)
         return bitmap.asImageBitmap()
     }
