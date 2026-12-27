@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.LaunchedEffect
@@ -167,7 +168,7 @@ fun AppTile(
                         drawCircle(Doom.Emerald, size.width * 0.66f, alpha = 0.3f * g)
                     }
                 }
-                .edgeLight(stage, ChamferTile)
+                .border(1.dp, Doom.Hairline, ChamferTile)
         )
         if (showLabel) {
             Spacer(Modifier.height(6.dp))

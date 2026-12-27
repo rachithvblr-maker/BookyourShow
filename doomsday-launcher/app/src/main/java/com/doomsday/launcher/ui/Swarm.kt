@@ -7,7 +7,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-private const val COUNT = 140
+private const val COUNT = 70
 
 /**
  * Orbiting motes with simple physics. Each is sprung towards its own orbit; a finger adds a

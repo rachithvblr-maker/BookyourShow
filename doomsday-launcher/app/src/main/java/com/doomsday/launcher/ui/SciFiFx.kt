@@ -19,7 +19,7 @@ import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.random.Random
 
-private const val STARS = 96
+private const val STARS = 56
 private const val ROWS = 9
 private const val COLUMNS = 13
 private const val TWO_PI = (2.0 * PI).toFloat()
@@ -32,7 +32,7 @@ private fun fraction(value: Float): Float = value - floor(value)
 private fun noise(seed: Int): Float = fraction(sin(seed * 12.9898f) * 43758.547f)
 
 /**
- * Warp streaks, a perspective floor, the hologram beam, a scan sweep and lightning.
+ * Warp streaks, a perspective floor, the hologram beam and lightning.
  * Streaks stretch while the ring spins and during arrival.
  */
 @Composable
@@ -84,22 +84,8 @@ fun SciFiFx(time: FloatState, stage: Stage, orbit: OrbitState) {
                 val boltGlow = line(0x6000E676, 6f * dp)
                 val boltCore = line(0xFFEFFFF8.toInt(), 1.3f * dp)
 
-                val beam = Path().apply {
-                    moveTo(cx - core * 0.45f, beamTop)
-                    lineTo(cx + core * 0.45f, beamTop)
-                    lineTo(cx + width * 0.40f, beamBottom)
-                    lineTo(cx - width * 0.40f, beamBottom)
-                    close()
-                }
-                val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = LinearGradient(0f, beamTop, 0f, beamBottom, 0x5000E676, 0, Shader.TileMode.CLAMP)
-                }
                 val beamLine = line(0xFF00E676.toInt(), 1f * dp)
 
-                val band = 70f * dp
-                val scan = Paint().apply {
-                    shader = LinearGradient(0f, 0f, 0f, band, 0, 0x2600E5FF, Shader.TileMode.CLAMP)
-                }
                 val bolt = Path()
 
                 onDrawBehind {
@@ -137,8 +123,6 @@ fun SciFiFx(time: FloatState, stage: Stage, orbit: OrbitState) {
                         }
 
                         // Hologram beam with lines climbing towards the core.
-                        beamPaint.alpha = (200 + 55 * sin(t * 7f) * sin(t * 2.3f)).toInt()
-                        canvas.drawPath(beam, beamPaint)
                         for (i in 0 until 7) {
                             val rise = fraction(t * 150f * CYCLE + i / 7f)
                             val y = beamBottom + (beamTop - beamBottom) * rise
@@ -146,13 +130,6 @@ fun SciFiFx(time: FloatState, stage: Stage, orbit: OrbitState) {
                             beamLine.alpha = ((1f - rise) * 100f).toInt()
                             canvas.drawLine(cx - half, y, cx + half, y, beamLine)
                         }
-
-                        // Slow scan sweep.
-                        val sweep = fraction(t * 126f * CYCLE)
-                        canvas.save()
-                        canvas.translate(0f, -band + (height + band) * sweep)
-                        canvas.drawRect(0f, 0f, width, band, scan)
-                        canvas.restore()
 
                         // Lightning leaps off the core, and in a burst when an app opens.
                         val breach = stage.pulse.value

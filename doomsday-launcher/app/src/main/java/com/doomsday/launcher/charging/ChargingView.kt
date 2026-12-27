@@ -24,7 +24,8 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-private const val MOTES = 90
+private const val MOTES = 70
+private const val TICKS = 60
 private const val TWO_PI = (2.0 * PI).toFloat()
 private const val EMERALD = 0xFF00FF88.toInt()
 private const val CYAN = 0xFF00E5FF.toInt()
@@ -38,6 +39,8 @@ class ChargingView(context: Context) : View(context) {
     private val motePhase = FloatArray(MOTES) { random.nextFloat() }
     private val moteRate = FloatArray(MOTES) { 0.25f + random.nextFloat() * 0.45f }
     private val streaks = FloatArray(MOTES * 4)
+    private val halo = FloatArray(TICKS * 4)
+    private val hexagon = Path()
 
     private val plasma = Path()
     private val sphere = Path()
@@ -114,6 +117,21 @@ class ChargingView(context: Context) : View(context) {
         sphere.reset()
         sphere.addCircle(cx, cy, core, Path.Direction.CW)
         liquid.shader = LinearGradient(0f, cy - core, 0f, cy + core, CYAN, 0xFF006B3C.toInt(), Shader.TileMode.CLAMP)
+        for (i in 0 until TICKS) {
+            val a = i * TWO_PI / TICKS - TWO_PI / 4f
+            halo[i * 4] = cx + cos(a) * core * 1.54f
+            halo[i * 4 + 1] = cy + sin(a) * core * 1.54f
+            halo[i * 4 + 2] = cx + cos(a) * core * 1.66f
+            halo[i * 4 + 3] = cy + sin(a) * core * 1.66f
+        }
+        hexagon.reset()
+        for (i in 0 until 6) {
+            val a = i * TWO_PI / 6f
+            val x = cx + cos(a) * core * 1.85f
+            val y = cy + sin(a) * core * 1.85f
+            if (i == 0) hexagon.moveTo(x, y) else hexagon.lineTo(x, y)
+        }
+        hexagon.close()
         glow.shader = RadialGradient(
             cx, cy, core * 2.1f,
             intArrayOf(0x7000FF88, 0x2000E5FF, 0),
@@ -164,6 +182,72 @@ class ChargingView(context: Context) : View(context) {
         line.alpha = 190
         line.strokeWidth = 1.8f * density
         canvas.drawLines(streaks, line)
+
+        // Shockwaves leaving the core.
+        line.color = tint
+        line.strokeWidth = 1.5f * density
+        for (i in 0 until 3) {
+            val p = (t * 0.55f + i / 3f) % 1f
+            line.alpha = ((1f - p) * 130f).toInt()
+            canvas.drawCircle(x0, y0, core * (1.1f + 1.7f * p), line)
+        }
+
+        // Two conduits carrying power up from the charging port.
+        for (side in -1..1 step 2) {
+            val footX = x0 + side * core * 0.22f
+            val footY = height.toFloat()
+            val kneeY = y0 + core * 2.3f
+            val topX = x0 + side * core * 0.62f
+            val topY = y0 + core * 0.8f
+            line.color = 0xFF4A5E58.toInt()
+            line.alpha = 200
+            line.strokeWidth = 5f * density
+            canvas.drawLine(footX, footY, footX, kneeY, line)
+            canvas.drawLine(footX, kneeY, topX, topY, line)
+            line.color = tint
+            line.strokeWidth = 3f * density
+            for (i in 0 until 4) {
+                val p = (t * 0.8f + i / 4f) % 1f
+                val tail = (p - 0.07f).coerceAtLeast(0f)
+                line.alpha = 255
+                if (p < 0.6f) {
+                    val a = p / 0.6f
+                    val b = tail / 0.6f
+                    canvas.drawLine(footX, footY + (kneeY - footY) * b, footX, footY + (kneeY - footY) * a, line)
+                } else {
+                    val a = (p - 0.6f) / 0.4f
+                    val b = ((tail - 0.6f) / 0.4f).coerceAtLeast(0f)
+                    canvas.drawLine(
+                        footX + (topX - footX) * b, kneeY + (topY - kneeY) * b,
+                        footX + (topX - footX) * a, kneeY + (topY - kneeY) * a, line
+                    )
+                }
+            }
+        }
+
+        // Charge halo: lit ticks show the level, with a bright one circling them.
+        val lit = level * TICKS / 100
+        line.strokeWidth = 2.5f * density
+        line.color = 0xFF4A5E58.toInt()
+        line.alpha = 150
+        canvas.drawLines(halo, lit * 4, (TICKS - lit) * 4, line)
+        line.color = tint
+        line.alpha = 255
+        canvas.drawLines(halo, 0, lit * 4, line)
+        if (lit > 0) {
+            line.color = Color.WHITE
+            line.strokeWidth = 4f * density
+            canvas.drawLines(halo, ((t * 40f).toInt() % lit) * 4, 4, line)
+        }
+
+        // Slowly turning containment field.
+        canvas.save()
+        canvas.rotate((t * 12f) % 360f, x0, y0)
+        line.color = CYAN
+        line.alpha = (60 + 40 * sin(t * 3f)).toInt()
+        line.strokeWidth = 1.2f * density
+        canvas.drawPath(hexagon, line)
+        canvas.restore()
 
         // The dark sphere and its plasma.
         fill.color = Color.BLACK
@@ -226,12 +310,11 @@ class ChargingView(context: Context) : View(context) {
         }
 
         number.textSize = core * 0.62f
-        number.setShadowLayer(12f * density, 0f, 0f, Color.BLACK)
         canvas.drawText(levelText, x0, y0 + core * 0.22f, number)
         caption.textSize = 14f * density
-        canvas.drawText(status, x0, y0 + core * 1.85f, caption)
+        canvas.drawText(status, x0, y0 + core * 2.15f, caption)
         caption.textSize = 10f * density
-        canvas.drawText("DOOMSDAY CORE", x0, y0 + core * 1.85f + 24f * density, caption)
+        canvas.drawText("DOOMSDAY CORE", x0, y0 + core * 2.15f + 24f * density, caption)
         canvas.restore()
 
         if (isShown) postInvalidateOnAnimation()

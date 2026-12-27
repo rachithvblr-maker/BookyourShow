@@ -35,6 +35,14 @@ class LauncherPrefs(context: Context) {
         store.edit().putBoolean("charging", value).apply()
     }
 
+    var hotspot by mutableStateOf(store.getBoolean("hotspot", true))
+        private set
+
+    fun updateHotspot(value: Boolean) {
+        hotspot = value
+        store.edit().putBoolean("hotspot", value).apply()
+    }
+
     /** Apps whose icon style is the opposite of [tintIcons]. */
     var styleExceptions by mutableStateOf(readSet("exceptions"))
         private set

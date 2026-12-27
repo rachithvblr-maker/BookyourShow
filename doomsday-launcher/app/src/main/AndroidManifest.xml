@@ -24,6 +24,7 @@
     <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <application
         android:name=".DoomsdayApp"
@@ -66,6 +67,14 @@
 
         <activity
             android:name=".charging.ChargingActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Doomsday" />
+
+        <activity
+            android:name=".hotspot.HotspotActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"

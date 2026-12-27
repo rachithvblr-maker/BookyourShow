@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -190,6 +191,7 @@ fun OrbitRing(
                     scaleX = scale
                     scaleY = scale
                     alpha = 0.4f + 0.6f * near
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
                     rotationY = -sin(theta) * 32f
                     cameraDistance = 12f * density
                 }

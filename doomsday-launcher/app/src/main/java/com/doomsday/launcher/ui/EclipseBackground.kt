@@ -37,7 +37,7 @@ fun EclipseBackground(
 ) {
     val tilt = stage.tilt
     Box(modifier.fillMaxSize()) {
-        DeepVoid(time, tilt, useShader)
+        DeepVoid(tilt)
 
         Box(
             Modifier

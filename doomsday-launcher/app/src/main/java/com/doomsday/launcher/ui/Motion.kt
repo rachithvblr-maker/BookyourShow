@@ -20,6 +20,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlin.math.abs
+
+/** A little under 1/60 s, so vsync jitter does not halve the rate again. */
+private const val AMBIENT_FRAME_NANOS = 15_500_000L
 
 /**
  * Seconds of ambient animation. Read it only inside draw or graphicsLayer lambdas,
@@ -36,12 +40,15 @@ fun rememberAmbientClock(running: Boolean, onFrame: (Float) -> Unit = {}): Float
             var last = 0L
             while (true) {
                 withFrameNanos { now ->
-                    if (last != 0L) {
-                        step(((now - last) / 1_000_000_000f).coerceAtMost(0.033f))
+                    if (last == 0L) {
+                        last = now
+                    } else if (now - last >= AMBIENT_FRAME_NANOS) {
+                        val elapsed = (now - last) / 1_000_000_000f
+                        step(elapsed.coerceAtMost(0.033f))
                         // Wraps after 200π seconds, where every sine term lines up again.
-                        time.floatValue = (time.floatValue + (now - last) / 1_000_000_000f) % 628.3185f
+                        time.floatValue = (time.floatValue + elapsed) % 628.3185f
+                        last = now
                     }
-                    last = now
                 }
             }
         }
@@ -70,8 +77,11 @@ fun rememberTilt(enabled: Boolean): Tilt {
                 val targetX = (event.values[0] / 9.81f).coerceIn(-1f, 1f)
                 // Phones are normally held tilted back, so centre the vertical axis there.
                 val targetY = (event.values[1] / 9.81f - 0.6f).coerceIn(-1f, 1f)
-                tilt.x.floatValue += (targetX - tilt.x.floatValue) * 0.08f
-                tilt.y.floatValue += (targetY - tilt.y.floatValue) * 0.08f
+                val moveX = (targetX - tilt.x.floatValue) * 0.08f
+                val moveY = (targetY - tilt.y.floatValue) * 0.08f
+                // Ignore sensor noise so a still phone does not keep redrawing.
+                if (abs(moveX) > 0.0015f) tilt.x.floatValue += moveX
+                if (abs(moveY) > 0.0015f) tilt.y.floatValue += moveY
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

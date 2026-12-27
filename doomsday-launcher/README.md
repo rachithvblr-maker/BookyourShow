@@ -19,6 +19,9 @@ Settings also has **Set lock screen image**, which replaces your lock screen wal
 ## Charging animation
 Plug in while on the home screen to see it. For the lock screen and other apps, open Settings and allow **Show over lock screen and apps**. **Use as screen saver** shows it while the phone idles on charge.
 
+## Hotspot animation
+Plays when the hotspot comes on. It needs **Show over lock screen and apps** allowed if the home screen is not in front.
+
 ## Gestures
 | Gesture | Action |
 |---|---|

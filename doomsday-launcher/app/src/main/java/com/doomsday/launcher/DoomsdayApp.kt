@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import com.doomsday.launcher.charging.ChargingActivity
+import com.doomsday.launcher.hotspot.HotspotActivity
 
 /** As the home app, this process normally stays alive, so it can watch for the charger. */
 class DoomsdayApp : Application() {
@@ -23,6 +24,25 @@ class DoomsdayApp : Application() {
         }
     }
 
+    private val hotspot = object : BroadcastReceiver() {
+        private var on = false
+
+        override fun onReceive(context: Context, intent: Intent) {
+            // 13 is Android's "hotspot enabled" state.
+            val enabled = intent.getIntExtra("wifi_state", 0) == 13
+            val turnedOn = enabled && !on && !isInitialStickyBroadcast
+            on = enabled
+            if (!turnedOn) return
+            val prefs = context.getSharedPreferences("doomsday", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("hotspot", true)) return
+            runCatching {
+                context.startActivity(
+                    Intent(context, HotspotActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         ContextCompat.registerReceiver(
@@ -30,6 +50,13 @@ class DoomsdayApp : Application() {
             charger,
             IntentFilter(Intent.ACTION_POWER_CONNECTED),
             ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        // Exported, because the Wi-Fi service that sends this is not part of this app.
+        ContextCompat.registerReceiver(
+            this,
+            hotspot,
+            IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED"),
+            ContextCompat.RECEIVER_EXPORTED
         )
     }
 }

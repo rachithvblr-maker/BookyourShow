@@ -289,7 +289,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 }
                 .rippleTouches(ripples, well)
         ) {
-            EclipseBackground(time, stage, swarm, ripples, useShader = !saver)
+            EclipseBackground(time, stage, swarm, ripples, useShader = false)
             SciFiFx(time, stage, orbit)
             RippleCanvas(ripples)
             HomeContent(viewModel, orbit, time, ::openApp, ::openMenu)
