@@ -126,7 +126,7 @@ private fun globe(size: Int, sea: Int, land: Int, cloud: Int, air: Int, seed: Fl
  * Two worlds that close in on each other and shatter at the set time, never before.
  * [override] lets the alert screen and previews use their own moment.
  */
-class IncursionScene(private val worlds: Worlds, private val override: (() -> Float?)? = null) : LayeredScene() {
+internal class IncursionScene(private val worlds: Worlds, private val override: (() -> Float?)? = null) : LayeredScene() {
     private var first: Bitmap? = null
     private var second: Bitmap? = null
     private val shards = ArrayList<Path>()
