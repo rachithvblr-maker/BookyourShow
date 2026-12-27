@@ -1,6 +1,7 @@
 package com.doomsday.launcher.wallpaper
 
 import android.app.KeyguardManager
+import android.app.WallpaperManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -13,6 +14,7 @@ import android.view.Choreographer
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
+import com.doomsday.launcher.incursion.IncursionClock
 import kotlin.math.min
 
 private const val INTRO_SECONDS = 0.9f
@@ -63,15 +65,26 @@ class DoomsdayWallpaperService : WallpaperService() {
             if (!ready || width <= 0 || height <= 0) return
             val store = getSharedPreferences("doomsday", Context.MODE_PRIVATE)
             val home = store.getString("wallHome", WALL_LAUNCHER)
-            val lock = store.getString("wallLock", WALL_SAME)
-            val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
-            val id = Wallpaper.of(if (locked && lock != WALL_SAME) lock else home).id
+            val lock = lockChoice(this@DoomsdayWallpaperService)
+            // Newer Android can say which screen this copy of the wallpaper is for.
+            val flags = if (Build.VERSION.SDK_INT >= 34) wallpaperFlags else 0
+            val locked = when (flags) {
+                WallpaperManager.FLAG_LOCK -> true
+                WallpaperManager.FLAG_SYSTEM -> false
+                else -> !isPreview && getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            }
+            val id = Wallpaper.of(if (locked) lock else home).id
             if (id == sceneId) return
             sceneId = id
             scene = Wallpaper.of(id).create().also {
                 it.build(width.toFloat(), height.toFloat(), resources.displayMetrics.density)
             }
             shownAt = seconds
+        }
+
+        override fun onWallpaperFlagsChanged(which: Int) {
+            super.onWallpaperFlagsChanged(which)
+            pickScene()
         }
 
         /** Follows the launcher's performance setting. */
@@ -99,6 +112,7 @@ class DoomsdayWallpaperService : WallpaperService() {
             if (isVisible) {
                 applyMode()
                 battery = batteryPercent(this@DoomsdayWallpaperService)
+                IncursionClock.load(this@DoomsdayWallpaperService)
                 pickScene()
                 // Replay the assembly each time the screen wakes.
                 shownAt = seconds

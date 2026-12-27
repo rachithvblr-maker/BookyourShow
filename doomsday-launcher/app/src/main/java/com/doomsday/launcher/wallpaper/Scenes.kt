@@ -23,10 +23,26 @@ private const val EMBER = 0xFFFF7A2F.toInt()
 private const val PALE = 0xFFEFFFF8.toInt()
 
 const val WALL_LAUNCHER = "launcher"
-const val WALL_SAME = "same"
+
+/** The lock screen's own picture. It never follows the home screen. */
+fun lockChoice(context: android.content.Context): String {
+    val saved = context.getSharedPreferences("doomsday", android.content.Context.MODE_PRIVATE)
+        .getString("wallLock", null)
+    return Wallpaper.entries.firstOrNull { it.id == saved }?.id ?: Wallpaper.CITY.id
+}
 
 /** Every wallpaper that can be picked. */
 enum class Wallpaper(val id: String, val label: String) {
+    INC_EARTH("incursion1", "Incursion: Earth vs Red"),
+    INC_VIOLET("incursion2", "Incursion: Emerald vs Violet"),
+    INC_ICE("incursion3", "Incursion: Ice vs Fire"),
+    INC_DOOM("incursion4", "Incursion: Doom vs Giant"),
+    BLACKHOLE("blackhole", "Black Hole"),
+    WORMHOLE("wormhole", "Wormhole"),
+    HOLO("holo", "Hologram Planet"),
+    MEGACITY("megacity", "Megacity 2099"),
+    THRUSTER("thruster", "Starship Thruster"),
+    FUSION("fusion", "Fusion Reactor"),
     CORE("core", "Containment Core"),
     CITY("city", "Eclipse City"),
     WORLDS("worlds", "Colliding Worlds"),
@@ -49,6 +65,16 @@ enum class Wallpaper(val id: String, val label: String) {
     MOLTEN("molten", "Molten Cracks");
 
     fun create(): Scene = when (this) {
+        INC_EARTH -> IncursionScene(Worlds.EARTH_RED)
+        INC_VIOLET -> IncursionScene(Worlds.EMERALD_VIOLET)
+        INC_ICE -> IncursionScene(Worlds.ICE_FIRE)
+        INC_DOOM -> IncursionScene(Worlds.DOOM_GIANT)
+        BLACKHOLE -> BlackHoleScene()
+        WORMHOLE -> WormholeScene()
+        HOLO -> HoloGlobeScene()
+        MEGACITY -> MegacityScene()
+        THRUSTER -> ThrusterScene()
+        FUSION -> FusionScene()
         CORE -> CoreScene()
         CITY -> CityScene()
         WORLDS -> WorldsScene()

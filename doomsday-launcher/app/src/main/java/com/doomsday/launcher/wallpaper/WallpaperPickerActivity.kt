@@ -1,6 +1,9 @@
 package com.doomsday.launcher.wallpaper
 
+import android.app.WallpaperManager
 import android.content.Context
+import android.content.Intent
+import com.doomsday.launcher.incursion.IncursionActivity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
@@ -62,9 +65,9 @@ class WallpaperPickerActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         var lockTab by remember { mutableStateOf(false) }
         var home by remember { mutableStateOf(store.getString("wallHome", WALL_LAUNCHER) ?: WALL_LAUNCHER) }
-        var lock by remember { mutableStateOf(store.getString("wallLock", WALL_SAME) ?: WALL_SAME) }
-        val first = if (lockTab) WALL_SAME to "Same as home" else WALL_LAUNCHER to "Launcher eclipse"
-        val options = listOf(first) + Wallpaper.entries.map { it.id to it.label }
+        var lock by remember { mutableStateOf(lockChoice(this@WallpaperPickerActivity)) }
+        val scenes = Wallpaper.entries.map { it.id to it.label }
+        val options = if (lockTab) scenes else listOf(WALL_LAUNCHER to "Launcher eclipse") + scenes
 
         Column(Modifier.fillMaxSize().background(Color(0xFF040605)).systemBarsPadding().padding(16.dp)) {
             BasicText("WALLPAPERS", style = TextStyle(Silver, 20.sp, letterSpacing = 4.sp))
@@ -89,9 +92,7 @@ class WallpaperPickerActivity : ComponentActivity() {
                                 lock = id
                                 store.edit().putString("wallLock", id).apply()
                                 scope.launch {
-                                    val choice = if (id == WALL_SAME) home else id
-                                    val done = applyLockScreen(this@WallpaperPickerActivity, choice)
-                                    val message = if (done) "Lock screen set" else "This phone blocked the lock screen change"
+                                    val message = applyToLock(this@WallpaperPickerActivity, id)
                                     Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
                                 }
                             } else {
@@ -115,10 +116,36 @@ class WallpaperPickerActivity : ComponentActivity() {
                 style = TextStyle(Silver, 12.sp),
                 modifier = Modifier.padding(top = 10.dp)
             )
-            Pill("ANIMATE IT (LIVE WALLPAPER)", true, Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            if (lockTab) {
+                Pill("USE A STILL PICTURE INSTEAD", false, Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    scope.launch {
+                        val done = applyLockScreen(this@WallpaperPickerActivity, lock)
+                        val message = if (done) "Lock screen set" else "This phone blocked the lock screen change"
+                        Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            Pill("ANIMATE (LIVE WALLPAPER)", true, Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 openLiveWallpaperPicker()
             }
+            Pill("SET COLLISION TIME", false, Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                startActivity(Intent(this@WallpaperPickerActivity, IncursionActivity::class.java))
+            }
         }
+    }
+
+    /** With our live wallpaper on, it draws the lock choice itself; otherwise set a still picture. */
+    private suspend fun applyToLock(context: Context, id: String): String {
+        val manager = WallpaperManager.getInstance(context)
+        val live = manager.wallpaperInfo?.component?.className == DoomsdayWallpaperService::class.java.name
+        if (live) {
+            // Remove any separate still picture so the live one shows on the lock screen again.
+            runCatching {
+                if (manager.getWallpaperId(WallpaperManager.FLAG_LOCK) > 0) manager.clear(WallpaperManager.FLAG_LOCK)
+            }
+            return "Lock screen set"
+        }
+        return if (applyLockScreen(context, id)) "Lock screen set" else "This phone blocked the lock screen change"
     }
 
     @Composable
@@ -151,17 +178,14 @@ class WallpaperPickerActivity : ComponentActivity() {
             val shown = image
             if (shown != null) {
                 Image(shown, null, Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Crop)
-            } else if (id == WALL_LAUNCHER || id == WALL_SAME) {
-                BasicText(
-                    if (id == WALL_SAME) "=" else "◎",
-                    style = TextStyle(Emerald, 48.sp)
-                )
+            } else if (id == WALL_LAUNCHER) {
+                BasicText("◎", style = TextStyle(Emerald, 48.sp))
             }
         }
     }
 
     private fun renderThumbnail(id: String): ImageBitmap? {
-        if (id == WALL_LAUNCHER || id == WALL_SAME) return null
+        if (id == WALL_LAUNCHER) return null
         val width = 360
         val height = 640
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)

@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import com.doomsday.launcher.boot.BootActivity
 import com.doomsday.launcher.charging.ChargingActivity
+import com.doomsday.launcher.incursion.IncursionActivity
 import com.doomsday.launcher.charging.ChargingPickerActivity
 import com.doomsday.launcher.hotspot.EXTRA_RECEIVING
 import com.doomsday.launcher.hotspot.HotspotActivity
@@ -178,8 +179,12 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
             ToggleRow("DOOMSDAY emblem", prefs.showEmblem) { prefs.updateEmblem(it) }
             ToggleRow("Tilt the eclipse with the phone", prefs.tilt) { prefs.updateTilt(it) }
             ToggleRow("Dark sphere inside the app ring", prefs.sphere) { prefs.updateSphere(it) }
+            SectionTitle("INCURSION")
+            MenuRow("Set collision time and alert") {
+                context.safeStart(Intent(context, IncursionActivity::class.java))
+            }
             SectionTitle("CHARGING")
-            MenuRow("Choose charging animation") {
+            MenuRow("Choose charging animation and sound") {
                 context.safeStart(Intent(context, ChargingPickerActivity::class.java))
             }
             ToggleRow("Doomsday charging animation", prefs.charging) { prefs.updateCharging(it) }

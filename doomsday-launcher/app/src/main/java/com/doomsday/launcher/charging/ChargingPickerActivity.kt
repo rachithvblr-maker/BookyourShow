@@ -12,6 +12,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +62,28 @@ class ChargingPickerActivity : ComponentActivity() {
 
         Column(Modifier.fillMaxSize().background(Color(0xFF040605)).systemBarsPadding().padding(16.dp)) {
             BasicText("CHARGING ANIMATIONS", style = TextStyle(Silver, 18.sp, letterSpacing = 3.sp))
+            var tone by remember { mutableStateOf(ChargeSound.chosen(this@ChargingPickerActivity)) }
+            BasicText("Sound: tap to hear and choose", style = TextStyle(Silver, 12.sp), modifier = Modifier.padding(top = 12.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChargeTone.entries.forEach { option ->
+                    val on = option == tone
+                    BasicText(
+                        option.label,
+                        style = TextStyle(if (on) Emerald else Silver, 13.sp),
+                        modifier = Modifier
+                            .border(1.dp, if (on) Emerald else Silver.copy(alpha = 0.25f))
+                            .clickable {
+                                tone = option
+                                store.edit().putString("chargeTone", option.id).apply()
+                                ChargeSound.play(this@ChargingPickerActivity, option)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.weight(1f).padding(top = 14.dp),

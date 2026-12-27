@@ -55,7 +55,22 @@ class Synth(private val seconds: Float) {
         }
     }
 
-    private fun finish(): ShortArray {
+    /** A tone gliding between two pitches, for sweeps, lasers and sirens. */
+    fun sweep(at: Float, length: Float, from: Float, to: Float, gain: Float, buzz: Float = 0f) {
+        val start = (at * RATE).toInt()
+        val count = (length * RATE).toInt()
+        var phase = 0.0
+        for (i in 0 until count) {
+            if (start + i >= mix.size) break
+            val f = i / count.toFloat()
+            phase += 2.0 * PI * (from + (to - from) * f) / RATE
+            val envelope = (f / 0.04f).coerceAtMost(1f) * ((1f - f) / 0.12f).coerceAtMost(1f)
+            val tone = sin(phase) + buzz * (sin(phase * 3) / 3 + sin(phase * 5) / 5)
+            mix[start + i] += (tone * envelope * gain).toFloat()
+        }
+    }
+
+    fun finish(): ShortArray {
         // Echoes give the sound some space.
         for (echo in floatArrayOf(0.113f, 0.191f, 0.283f)) {
             val delay = (echo * RATE).toInt()
@@ -71,14 +86,14 @@ class Synth(private val seconds: Float) {
     }
 
     /** Plays on a background thread. */
-    fun play() {
+    fun play(usage: Int = AudioAttributes.USAGE_ASSISTANCE_SONIFICATION) {
         Thread {
             runCatching {
                 val samples = finish()
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setUsage(usage)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                             .build()
                     )

@@ -6,7 +6,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import com.doomsday.launcher.charging.ChargeArt
 import com.doomsday.launcher.charging.ChargeStyle
+import com.doomsday.launcher.wallpaper.IncursionScene
 import com.doomsday.launcher.wallpaper.Wallpaper
+import com.doomsday.launcher.wallpaper.Worlds
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,6 +52,16 @@ class PreviewTest {
         val all = Wallpaper.entries
         sheet("wallpapers", all.map { it.label }) { i, canvas ->
             val scene = all[i].create()
+            scene.build(W.toFloat(), H.toFloat(), 1f)
+            scene.render(canvas, 4.82f, 1f, 68)
+        }
+    }
+
+    @Test
+    fun collision() {
+        val moments = listOf(3000f, 90f, 4f, -0.3f, -0.55f, -1.6f, -3f, -8f, -60f, -300f)
+        sheet("collision", moments.map { "T ${-it}s" }) { i, canvas ->
+            val scene = IncursionScene(Worlds.entries[0]) { moments[i] }
             scene.build(W.toFloat(), H.toFloat(), 1f)
             scene.render(canvas, 4.82f, 1f, 68)
         }

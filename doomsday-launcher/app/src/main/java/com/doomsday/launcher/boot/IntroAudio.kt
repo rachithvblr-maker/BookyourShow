@@ -1,6 +1,7 @@
 package com.doomsday.launcher.boot
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -33,7 +34,7 @@ object IntroAudio {
                 note(2.15f, 1318.5f, 0.06f, 0.02f, 1.6f)
             }.play()
         }.start()
-        Handler(Looper.getMainLooper()).postDelayed({ speak(app) }, 1_700L)
+        Handler(Looper.getMainLooper()).postDelayed({ speak(app, GREETING) }, 1_700L)
     }
 
     /** For an ordinary start of the launcher: not again if it played recently. */
@@ -45,13 +46,16 @@ object IntroAudio {
         play(context)
     }
 
-    private fun speak(app: Context) {
+    fun speak(app: Context, words: String, alarm: Boolean = false) {
         voice?.shutdown()
         voice = TextToSpeech(app) { status ->
             val tts = voice
             if (status != TextToSpeech.SUCCESS || tts == null) return@TextToSpeech
             tts.language = Locale.US
             tts.setPitch(0.7f)
+            if (alarm) {
+                tts.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+            }
             tts.setSpeechRate(0.88f)
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) = Unit
@@ -65,7 +69,7 @@ object IntroAudio {
                     if (voice === tts) voice = null
                 }
             })
-            tts.speak(GREETING, TextToSpeech.QUEUE_FLUSH, null, "intro")
+            tts.speak(words, TextToSpeech.QUEUE_FLUSH, null, "intro")
         }
     }
 }

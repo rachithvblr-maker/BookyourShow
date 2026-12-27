@@ -1,5 +1,6 @@
 package com.doomsday.launcher
 
+import com.doomsday.launcher.incursion.IncursionAlarm
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -68,6 +69,7 @@ class DoomsdayApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        IncursionAlarm.restore(this)
         ContextCompat.registerReceiver(
             this,
             charger,

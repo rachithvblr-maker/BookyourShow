@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import kotlin.math.PI
 import kotlin.math.abs
+import com.doomsday.launcher.wallpaper.Wallpaper
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
@@ -41,7 +42,13 @@ enum class ChargeStyle(val id: String, val label: String, val tint: Int) {
     SHIELD("shield", "Shield Assembly", GOLD),
     SOLAR("solar", "Solar Flare", ORANGE),
     ATOM("atom", "Atom Core", AQUA),
-    CIRCUIT("circuit", "Circuit Power", GREEN);
+    CIRCUIT("circuit", "Circuit Power", GREEN),
+    BLACKHOLE("blackhole", "Black Hole Siphon", 0xFFFF8A2A.toInt()),
+    WORMHOLE("wormhole", "Wormhole Jump", AQUA),
+    HOLO("holo", "Hologram Planet", AQUA),
+    THRUSTER("thruster", "Thruster Ignition", AQUA),
+    FUSION("fusion", "Fusion Chamber", 0xFFFF2D95.toInt()),
+    MEGACITY("megacity", "Megacity Grid", AQUA);
 
     companion object {
         fun of(id: String?) = entries.firstOrNull { it.id == id } ?: REACTOR
@@ -59,6 +66,13 @@ class ChargeArt(private val style: ChargeStyle) {
     private val path = Path()
     private val box = RectF()
 
+    /** Some styles reuse a wallpaper scene behind the charge gauge. */
+    private val scene = when (style) {
+        ChargeStyle.BLACKHOLE, ChargeStyle.WORMHOLE, ChargeStyle.HOLO,
+        ChargeStyle.THRUSTER, ChargeStyle.FUSION, ChargeStyle.MEGACITY -> Wallpaper.of(style.id).create()
+        else -> null
+    }
+
     private var w = 0f
     private var h = 0f
     private var d = 1f
@@ -70,6 +84,7 @@ class ChargeArt(private val style: ChargeStyle) {
         w = width
         h = height
         d = density
+        scene?.build(width, height, density)
         cx = w / 2f
         cy = h * 0.44f
         r = min(w * 0.3f, h * 0.17f)
@@ -133,7 +148,10 @@ class ChargeArt(private val style: ChargeStyle) {
         val full = level / 100f
         canvas.drawColor(0xFF010202.toInt())
         canvas.drawCircle(cx, cy, r * 2.2f, halo)
+        scene?.render(canvas, t, 1f, level)
         when (style) {
+            ChargeStyle.BLACKHOLE, ChargeStyle.WORMHOLE, ChargeStyle.HOLO,
+            ChargeStyle.THRUSTER, ChargeStyle.FUSION, ChargeStyle.MEGACITY -> Unit
             ChargeStyle.REACTOR -> Unit
             ChargeStyle.TANK -> {
                 val surface = h - h * 0.92f * full
@@ -379,5 +397,32 @@ class ChargeArt(private val style: ChargeStyle) {
                 )
             }
         }
+        frame(canvas, t, tint, full)
+    }
+
+    /** Corner brackets, a side gauge and a passing scan line. */
+    private fun frame(canvas: Canvas, t: Float, tint: Int, full: Float) {
+        val m = 18f * d
+        val long = 42f * d
+        val p = stroke(tint, 200, 2f)
+        for (sx in 0..1) for (sy in 0..1) {
+            val x = if (sx == 0) m else w - m
+            val y = if (sy == 0) m * 2.4f else h - m * 2.4f
+            val dx = if (sx == 0) long else -long
+            val dy = if (sy == 0) long else -long
+            canvas.drawLine(x, y, x + dx, y, p)
+            canvas.drawLine(x, y, x, y + dy, p)
+        }
+        val top = h * 0.3f
+        val tall = h * 0.36f
+        for (i in 0 until 24) {
+            val y = top + tall - tall * i / 23f
+            val on = i / 23f <= full
+            val paintNow = stroke(if (on) tint else STEEL, if (on) 230 else 100, 3f)
+            canvas.drawLine(m * 0.7f, y, m * 0.7f + 9f * d, y, paintNow)
+            canvas.drawLine(w - m * 0.7f, y, w - m * 0.7f - 9f * d, y, paintNow)
+        }
+        val scan = (t * 0.22f % 1f) * h
+        canvas.drawRect(0f, scan, w, scan + 2f * d, paint(tint, 46))
     }
 }

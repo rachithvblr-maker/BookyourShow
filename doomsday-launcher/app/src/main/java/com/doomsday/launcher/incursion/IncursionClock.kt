@@ -1,0 +1,47 @@
+package com.doomsday.launcher.incursion
+
+import android.content.Context
+
+private const val DAY = 24 * 60 * 60 * 1000L
+private const val AFTERMATH = 10 * 60 * 1000L
+
+/** The moment the two worlds are due to collide. Nothing collides unless a time is set. */
+object IncursionClock {
+    @Volatile var target = 0L
+        private set
+    @Volatile var daily = false
+        private set
+
+    fun store(context: Context) = context.getSharedPreferences("doomsday", Context.MODE_PRIVATE)
+
+    fun load(context: Context): Long {
+        val store = store(context)
+        daily = store.getBoolean("incursionDaily", false)
+        target = store.getLong("incursionAt", 0L)
+        roll()
+        return target
+    }
+
+    fun set(context: Context, at: Long, everyDay: Boolean) {
+        store(context).edit().putLong("incursionAt", at).putBoolean("incursionDaily", everyDay).apply()
+        target = at
+        daily = everyDay
+    }
+
+    fun place(context: Context): String =
+        store(context).getString("incursionPlace", null)?.takeIf { it.isNotBlank() } ?: "Earth"
+
+    private fun roll() {
+        if (!daily || target <= 0L) return
+        while (System.currentTimeMillis() > target + AFTERMATH) target += DAY
+    }
+
+    /** Seconds until impact, negative afterwards, or null when no time is set. */
+    fun remaining(): Float? {
+        roll()
+        val at = target
+        return if (at <= 0L) null else (at - System.currentTimeMillis()) / 1000f
+    }
+
+    fun nextDay(at: Long) = at + DAY
+}
