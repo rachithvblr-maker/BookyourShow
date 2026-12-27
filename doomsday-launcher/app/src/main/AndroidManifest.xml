@@ -74,6 +74,12 @@
             android:theme="@style/Theme.Doomsday" />
 
         <activity
+            android:name=".wallpaper.WallpaperPickerActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Doomsday" />
+
+        <activity
             android:name=".boot.BootActivity"
             android:excludeFromRecents="true"
             android:exported="false"

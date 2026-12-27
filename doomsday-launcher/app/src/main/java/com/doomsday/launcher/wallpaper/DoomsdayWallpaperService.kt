@@ -1,5 +1,6 @@
 package com.doomsday.launcher.wallpaper
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -24,12 +25,16 @@ fun batteryPercent(context: Context): Int {
     return if (level >= 0 && scale > 0) level * 100 / scale else 100
 }
 
-/** Sci-fi orbital containment core on AMOLED black. */
+/** Draws whichever wallpaper is picked, for the home and lock screens. */
 class DoomsdayWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine = CoreEngine()
 
     private inner class CoreEngine : Engine(), Choreographer.FrameCallback {
-        private val renderer = CoreRenderer()
+        private var scene: Scene? = null
+        private var sceneId = ""
+        private var width = 0
+        private var height = 0
+        private var frames = 0
         private var ready = false
         private var battery = 100
         private var shownAt = 0f
@@ -43,11 +48,30 @@ class DoomsdayWallpaperService : WallpaperService() {
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, newWidth: Int, newHeight: Int) {
             super.onSurfaceChanged(holder, format, newWidth, newHeight)
-            renderer.build(newWidth.toFloat(), newHeight.toFloat(), resources.displayMetrics.density)
+            width = newWidth
+            height = newHeight
+            sceneId = ""
             ready = true
+            pickScene()
             battery = batteryPercent(this@DoomsdayWallpaperService)
             applyMode()
             draw()
+        }
+
+        /** The lock screen can have its own wallpaper, so check whether the phone is locked. */
+        private fun pickScene() {
+            if (!ready || width <= 0 || height <= 0) return
+            val store = getSharedPreferences("doomsday", Context.MODE_PRIVATE)
+            val home = store.getString("wallHome", WALL_LAUNCHER)
+            val lock = store.getString("wallLock", WALL_SAME)
+            val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            val id = Wallpaper.of(if (locked && lock != WALL_SAME) lock else home).id
+            if (id == sceneId) return
+            sceneId = id
+            scene = Wallpaper.of(id).create().also {
+                it.build(width.toFloat(), height.toFloat(), resources.displayMetrics.density)
+            }
+            shownAt = seconds
         }
 
         /** Follows the launcher's performance setting. */
@@ -75,6 +99,7 @@ class DoomsdayWallpaperService : WallpaperService() {
             if (isVisible) {
                 applyMode()
                 battery = batteryPercent(this@DoomsdayWallpaperService)
+                pickScene()
                 // Replay the assembly each time the screen wakes.
                 shownAt = seconds
                 lastFrameNanos = 0L
@@ -107,6 +132,8 @@ class DoomsdayWallpaperService : WallpaperService() {
             lastFrameNanos = frameTimeNanos
             // Time only advances while visible, so nothing jumps after a pause.
             seconds += min(elapsed / 1_000_000_000f, 0.05f)
+            // Switch soon after the phone is unlocked.
+            if (++frames % 20 == 0) pickScene()
             draw()
         }
 
@@ -116,7 +143,7 @@ class DoomsdayWallpaperService : WallpaperService() {
             val canvas = lock(holder) ?: return
             try {
                 val intro = if (animate) ((seconds - shownAt) / INTRO_SECONDS).coerceIn(0f, 1f) else 1f
-                renderer.render(canvas, seconds, intro, battery)
+                scene?.render(canvas, seconds, intro, battery)
             } finally {
                 runCatching { holder.unlockCanvasAndPost(canvas) }
             }

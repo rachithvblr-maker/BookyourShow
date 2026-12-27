@@ -40,7 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import android.widget.Toast
-import com.doomsday.launcher.wallpaper.applyLockScreen
+import com.doomsday.launcher.wallpaper.WallpaperPickerActivity
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -150,7 +150,6 @@ private fun SectionTitle(text: String) {
 
 @Composable
 fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val prefs = viewModel.prefs
     GlassSheet(onDismiss) {
@@ -206,15 +205,9 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
             MenuRow("Preview boot sequence") { context.safeStart(Intent(context, BootActivity::class.java)) }
             SectionTitle("SYSTEM")
             MenuRow("Add or remove home apps", onClick = onEditApps)
-            MenuRow("Set lock screen image") {
-                val app = context.applicationContext
-                scope.launch {
-                    val done = applyLockScreen(context)
-                    val message = if (done) "Lock screen updated" else "This phone blocked the lock screen change"
-                    Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
-                }
+            MenuRow("Wallpapers for home and lock screen") {
+                context.safeStart(Intent(context, WallpaperPickerActivity::class.java))
             }
-            MenuRow("SET DOOMSDAY WALLPAPER") { context.openLiveWallpaperPicker() }
             MenuRow("Set as default home app") {
                 context.safeStart(Intent(Settings.ACTION_HOME_SETTINGS))
             }

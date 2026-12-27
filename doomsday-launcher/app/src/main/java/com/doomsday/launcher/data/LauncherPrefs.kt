@@ -27,6 +27,14 @@ class LauncherPrefs(context: Context) {
     var tilt by mutableStateOf(store.getBoolean("tilt", true))
         private set
 
+    var wallHome by mutableStateOf(store.getString("wallHome", "launcher") ?: "launcher")
+        private set
+
+    /** The picker is a separate screen, so read its choice again on return. */
+    fun reloadWallpaper() {
+        wallHome = store.getString("wallHome", "launcher") ?: "launcher"
+    }
+
     var charging by mutableStateOf(store.getBoolean("charging", true))
         private set
 

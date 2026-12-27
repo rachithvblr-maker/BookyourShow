@@ -42,7 +42,7 @@ fun HoloMenu(
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
-    val options = listOf("EDIT APPS" to onEditApps, "LIVE WALLPAPER" to onWallpaper, "SETTINGS" to onSettings)
+    val options = listOf("EDIT APPS" to onEditApps, "WALLPAPERS" to onWallpaper, "SETTINGS" to onSettings)
     val rows = remember { List(3) { Animatable(0f) } }
     rows.forEachIndexed { index, row ->
         LaunchedEffect(row) {

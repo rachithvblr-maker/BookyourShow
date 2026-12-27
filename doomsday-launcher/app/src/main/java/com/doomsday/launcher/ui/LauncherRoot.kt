@@ -1,5 +1,7 @@
 package com.doomsday.launcher.ui
 
+import com.doomsday.launcher.wallpaper.WALL_LAUNCHER
+import com.doomsday.launcher.wallpaper.WallpaperPickerActivity
 import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -289,8 +291,12 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 }
                 .rippleTouches(ripples, well)
         ) {
-            EclipseBackground(time, stage, swarm, ripples, useShader = false)
-            SciFiFx(time, stage, orbit)
+            if (prefs.wallHome == WALL_LAUNCHER) {
+                EclipseBackground(time, stage, swarm, ripples, useShader = false)
+                SciFiFx(time, stage, orbit)
+            } else {
+                SceneBackground(prefs.wallHome, time)
+            }
             RippleCanvas(ripples)
             HomeContent(viewModel, orbit, time, ::openApp, ::openMenu)
         }
@@ -316,7 +322,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 },
                 onWallpaper = {
                     holoAnchor = null
-                    view.context.openLiveWallpaperPicker()
+                    view.context.safeStart(Intent(view.context, WallpaperPickerActivity::class.java))
                 },
                 onSettings = {
                     holoAnchor = null

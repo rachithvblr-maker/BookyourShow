@@ -28,6 +28,9 @@ Turning Wi-Fi on plays a "receiving" animation. The charging animation has a pow
 ## Lock screen and boot sequence
 Settings > "Set lock screen image" applies the eclipse-over-ruins art. A Doomsday start-up sequence plays on the first home screen after a restart. The phone's own boot logo is part of the system and cannot be changed by an app.
 
+## Wallpapers
+Long press the home screen, then WALLPAPERS. Pick separately for home and lock: Containment Core, Eclipse City, Colliding Worlds, Portal Vortex, Emerald Storm.
+
 ## Gestures
 | Gesture | Action |
 |---|---|
