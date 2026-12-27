@@ -27,6 +27,14 @@ class LauncherPrefs(context: Context) {
     var tilt by mutableStateOf(store.getBoolean("tilt", true))
         private set
 
+    var charging by mutableStateOf(store.getBoolean("charging", true))
+        private set
+
+    fun updateCharging(value: Boolean) {
+        charging = value
+        store.edit().putBoolean("charging", value).apply()
+    }
+
     /** Apps whose icon style is the opposite of [tintIcons]. */
     var styleExceptions by mutableStateOf(readSet("exceptions"))
         private set

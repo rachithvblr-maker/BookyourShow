@@ -16,6 +16,9 @@ Long-press empty space, then tap **LIVE WALLPAPER**.
 Press and hold empty space, then tap **Edit apps** to choose what sits on the orbit ring (up to 12) and in the dock (up to 5).
 Settings also has **Set lock screen image**, which replaces your lock screen wallpaper.
 
+## Charging animation
+Plug in while on the home screen to see it. For the lock screen and other apps, open Settings and allow **Show over lock screen and apps**. **Use as screen saver** shows it while the phone idles on charge.
+
 ## Gestures
 | Gesture | Action |
 |---|---|

@@ -5,6 +5,8 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import com.doomsday.launcher.charging.ChargingActivity
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -172,6 +174,21 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
             ToggleRow("Titanium tint on all icons", prefs.tintIcons) { prefs.updateTintAll(it) }
             ToggleRow("DOOMSDAY emblem", prefs.showEmblem) { prefs.updateEmblem(it) }
             ToggleRow("Tilt the eclipse with the phone", prefs.tilt) { prefs.updateTilt(it) }
+            SectionTitle("CHARGING")
+            ToggleRow("Doomsday charging animation", prefs.charging) { prefs.updateCharging(it) }
+            MenuRow("Preview it") { context.safeStart(Intent(context, ChargingActivity::class.java)) }
+            MenuRow(
+                "Show over lock screen and apps",
+                if (Settings.canDrawOverlays(context)) "Allowed" else "Allow"
+            ) {
+                context.safeStart(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.fromParts("package", context.packageName, null)
+                    )
+                )
+            }
+            MenuRow("Use as screen saver") { context.safeStart(Intent(Settings.ACTION_DREAM_SETTINGS)) }
             SectionTitle("SYSTEM")
             MenuRow("Add or remove home apps", onClick = onEditApps)
             MenuRow("Set lock screen image") {

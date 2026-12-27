@@ -23,7 +23,10 @@
 
     <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
 
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <application
+        android:name=".DoomsdayApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -59,6 +62,25 @@
             <meta-data
                 android:name="android.service.wallpaper"
                 android:resource="@xml/doomsday_wallpaper" />
+        </service>
+
+        <activity
+            android:name=".charging.ChargingActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Doomsday" />
+
+        <service
+            android:name=".charging.ChargingDream"
+            android:exported="true"
+            android:label="@string/dream_name"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </service>
     </application>
 </manifest>
