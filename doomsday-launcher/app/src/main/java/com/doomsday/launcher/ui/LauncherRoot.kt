@@ -90,7 +90,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
-    var showHomeMenu by remember { mutableStateOf(false) }
+    var holoAnchor by remember { mutableStateOf<Offset?>(null) }
 
     // These change only when a threshold is crossed, not on every animation frame.
     val drawerOpen = remember { derivedStateOf { drawer.value > 0.01f } }
@@ -195,7 +195,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                     menuApp = null
                     showSettings = false
                     showEditor = false
-                    showHomeMenu = false
+                    holoAnchor = null
                     scope.launch {
                         drawer.snapTo(0f)
                         pulse.snapTo(0f)
@@ -212,7 +212,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         if (viewModel.homeSignal > 0) {
             menuApp = null
             showEditor = false
-            showHomeMenu = false
+            holoAnchor = null
             showSettings = false
             drawer.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 420f))
         }
@@ -223,7 +223,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         when {
             menuApp != null -> menuApp = null
             showEditor -> showEditor = false
-            showHomeMenu -> showHomeMenu = false
+            holoAnchor != null -> holoAnchor = null
             showSettings -> showSettings = false
             drawerOpen.value -> animateDrawer(false)
         }
@@ -282,14 +282,15 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                     }
                 )
                 .pointerInput(Unit) {
-                    detectTapGestures(onLongPress = {
+                    detectTapGestures(onLongPress = { point ->
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        showHomeMenu = true
+                        holoAnchor = point
                     })
                 }
                 .rippleTouches(ripples, well)
         ) {
             EclipseBackground(time, stage, swarm, ripples, useShader = !saver)
+            SciFiFx(time, stage, orbit)
             RippleCanvas(ripples)
             HomeContent(viewModel, orbit, time, ::openApp, ::openMenu)
         }
@@ -306,17 +307,22 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         )
 
         menuApp?.let { RadialMenu(it, menuAnchor, viewModel) { menuApp = null } }
-        if (showHomeMenu) {
-            HomeMenu(
+        holoAnchor?.let { anchor ->
+            HoloMenu(
+                anchor,
                 onEditApps = {
-                    showHomeMenu = false
+                    holoAnchor = null
                     showEditor = true
                 },
+                onWallpaper = {
+                    holoAnchor = null
+                    view.context.openLiveWallpaperPicker()
+                },
                 onSettings = {
-                    showHomeMenu = false
+                    holoAnchor = null
                     showSettings = true
                 },
-                onDismiss = { showHomeMenu = false }
+                onDismiss = { holoAnchor = null }
             )
         }
         if (showSettings) {

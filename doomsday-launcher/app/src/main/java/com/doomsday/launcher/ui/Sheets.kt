@@ -92,13 +92,13 @@ private fun MenuRow(label: String, detail: String? = null, onClick: () -> Unit) 
     }
 }
 
-/** What a long press on empty home space offers. */
-@Composable
-fun HomeMenu(onEditApps: () -> Unit, onSettings: () -> Unit, onDismiss: () -> Unit) {
-    GlassSheet(onDismiss) {
-        MenuRow("Edit apps", onClick = onEditApps)
-        MenuRow("Launcher settings", onClick = onSettings)
-    }
+fun Context.openLiveWallpaperPicker() {
+    safeStart(
+        Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
+            WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+            ComponentName(this, DoomsdayWallpaperService::class.java)
+        )
+    )
 }
 
 fun Context.safeStart(intent: Intent) {
@@ -182,14 +182,7 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
                     Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
                 }
             }
-            MenuRow("SET DOOMSDAY WALLPAPER") {
-                context.safeStart(
-                    Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
-                        WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                        ComponentName(context, DoomsdayWallpaperService::class.java)
-                    )
-                )
-            }
+            MenuRow("SET DOOMSDAY WALLPAPER") { context.openLiveWallpaperPicker() }
             MenuRow("Set as default home app") {
                 context.safeStart(Intent(Settings.ACTION_HOME_SETTINGS))
             }
