@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.doomsday.launcher.boot.BootActivity
 import com.doomsday.launcher.charging.ChargingActivity
 import com.doomsday.launcher.hotspot.EXTRA_RECEIVING
 import com.doomsday.launcher.hotspot.HotspotActivity
@@ -200,6 +201,9 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
             MenuRow("Preview receiving") {
                 context.safeStart(Intent(context, HotspotActivity::class.java).putExtra(EXTRA_RECEIVING, true))
             }
+            SectionTitle("START-UP")
+            ToggleRow("Boot sequence after restart", prefs.boot) { prefs.updateBoot(it) }
+            MenuRow("Preview boot sequence") { context.safeStart(Intent(context, BootActivity::class.java)) }
             SectionTitle("SYSTEM")
             MenuRow("Add or remove home apps", onClick = onEditApps)
             MenuRow("Set lock screen image") {

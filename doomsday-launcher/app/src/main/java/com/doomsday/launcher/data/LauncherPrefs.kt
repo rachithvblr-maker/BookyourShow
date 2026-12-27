@@ -45,6 +45,14 @@ class LauncherPrefs(context: Context) {
 
     var wifi by mutableStateOf(store.getBoolean("wifi", true))
         private set
+    var boot by mutableStateOf(store.getBoolean("boot", true))
+        private set
+
+    fun updateBoot(value: Boolean) {
+        boot = value
+        store.edit().putBoolean("boot", value).apply()
+    }
+
     var chargeSound by mutableStateOf(store.getBoolean("chargeSound", true))
         private set
 

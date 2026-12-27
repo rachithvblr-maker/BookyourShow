@@ -10,7 +10,7 @@ import android.view.Display
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Renders one frame of the core at full resolution and sets it on the lock screen only. */
+/** Renders the lock screen art at full resolution and sets it on the lock screen only. */
 @Suppress("DEPRECATION")
 suspend fun applyLockScreen(context: Context): Boolean {
     val app = context.applicationContext
@@ -21,9 +21,7 @@ suspend fun applyLockScreen(context: Context): Boolean {
     return withContext(Dispatchers.Default) {
         runCatching {
             val bitmap = Bitmap.createBitmap(size.x, size.y, Bitmap.Config.ARGB_8888)
-            val renderer = CoreRenderer()
-            renderer.build(size.x.toFloat(), size.y.toFloat(), density)
-            renderer.render(Canvas(bitmap), 0.6f, 1f, 100)
+            drawLockArt(Canvas(bitmap), size.x.toFloat(), size.y.toFloat(), density)
             val result = WallpaperManager.getInstance(app)
                 .setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK)
             bitmap.recycle()

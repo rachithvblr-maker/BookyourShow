@@ -25,6 +25,9 @@ Plays when the hotspot comes on. It needs **Show over lock screen and apps** all
 ## Wi-Fi animation and charging sound
 Turning Wi-Fi on plays a "receiving" animation. The charging animation has a power-up sound, muted on silent or vibrate.
 
+## Lock screen and boot sequence
+Settings > "Set lock screen image" applies the eclipse-over-ruins art. A Doomsday start-up sequence plays on the first home screen after a restart. The phone's own boot logo is part of the system and cannot be changed by an app.
+
 ## Gestures
 | Gesture | Action |
 |---|---|
