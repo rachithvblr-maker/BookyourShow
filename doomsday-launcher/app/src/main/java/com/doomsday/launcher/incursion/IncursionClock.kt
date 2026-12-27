@@ -11,6 +11,7 @@ object IncursionClock {
         private set
     @Volatile var daily = false
         private set
+    @Volatile private var start = 0L
 
     fun store(context: Context) = context.getSharedPreferences("doomsday", Context.MODE_PRIVATE)
 
@@ -18,12 +19,18 @@ object IncursionClock {
         val store = store(context)
         daily = store.getBoolean("incursionDaily", false)
         target = store.getLong("incursionAt", 0L)
+        start = store.getLong("incursionStart", 0L)
         roll()
         return target
     }
 
     fun set(context: Context, at: Long, everyDay: Boolean) {
-        store(context).edit().putLong("incursionAt", at).putBoolean("incursionDaily", everyDay).apply()
+        start = System.currentTimeMillis()
+        store(context).edit()
+            .putLong("incursionAt", at)
+            .putLong("incursionStart", start)
+            .putBoolean("incursionDaily", everyDay)
+            .apply()
         target = at
         daily = everyDay
     }
@@ -41,6 +48,12 @@ object IncursionClock {
         roll()
         val at = target
         return if (at <= 0L) null else (at - System.currentTimeMillis()) / 1000f
+    }
+
+    /** Seconds between setting the time and the collision, so the approach can fill all of it. */
+    fun span(): Float {
+        val whole = if (start in 1 until target) target - start else 60 * 60 * 1000L
+        return whole.coerceAtMost(DAY) / 1000f
     }
 
     fun nextDay(at: Long) = at + DAY
