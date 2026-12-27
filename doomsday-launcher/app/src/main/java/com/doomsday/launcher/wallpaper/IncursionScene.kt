@@ -177,7 +177,7 @@ private fun sunlight(size: Int, air: Int): Bitmap {
             var tone = Color.BLACK
             var alpha = dark
             // Reddened light along the line between day and night.
-            val dusk = (1f - kotlin.math.abs(light - 0.08f) * 6f).coerceIn(0f, 1f) * 0.22f
+            val dusk = (1f - kotlin.math.abs(light - 0.08f) * 6f).coerceIn(0f, 1f) * 0.07f
             if (dusk > 0f) {
                 tone = blend(tone, 0xFFFF6A2A.toInt(), dusk / (alpha + dusk))
                 alpha += dusk * (1f - alpha)
@@ -560,7 +560,8 @@ internal class IncursionScene(
         val fire = exp(-p * 0.32f)
         light(canvas, cx, cy, w * (0.2f + p.coerceAtMost(5f) * 0.11f), 0xFF7A22, (240 * fire).toInt())
         light(canvas, cx, cy, w * (0.1f + p.coerceAtMost(3f) * 0.07f), 0xFFF0C8, (255 * fire * fire).toInt())
-        val puffs = exp(-broken * 0.22f)
+        // No dust until the crust gives way.
+        val puffs = exp(-broken * 0.22f) * (broken * 3f).coerceAtMost(1f)
         for (i in 0 until 46) {
             val side = if (i % 2 == 0) 1f else -1f
             val out = (noise(i + 700) * 0.9f + 0.1f) * travel * 1.5f * side
