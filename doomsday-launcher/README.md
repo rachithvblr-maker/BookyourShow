@@ -32,10 +32,10 @@ Settings > "Set lock screen image" applies the eclipse-over-ruins art. A Doomsda
 Long press the home screen, then WALLPAPERS. Pick separately for home and lock: Containment Core, Eclipse City, Colliding Worlds, Portal Vortex, Emerald Storm.
 
 ## Choices
-20 wallpapers, set separately for home and lock screen. 16 charging animations (Settings > Choose charging animation). Intro audio plays when the launcher starts, at most once every 30 minutes.
+20 wallpapers, set separately for home and lock screen. 16 charging animations (Settings > Choose charging animation). An intro sound (no speech) plays when the launcher starts, at most once every 30 minutes.
 
 ## Incursion timer
-Settings > Set collision time and alert. The planets collide at that time only, with a full-screen alert and siren from 2 minutes before.
+Settings > Set collision time and alert. The planets collide at that time only, with a full-screen alert and siren (no speech) from 2 minutes before.
 
 ## Gestures
 | Gesture | Action |

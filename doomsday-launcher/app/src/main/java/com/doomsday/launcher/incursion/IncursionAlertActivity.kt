@@ -94,8 +94,7 @@ class IncursionAlertActivity : Activity() {
             .build()
         track.write(samples, 0, samples.size)
         track.setLoopPoints(0, samples.size, -1)
-        // Low enough for the voice to be heard over it.
-        track.setVolume(0.4f)
+        track.setVolume(0.8f)
         track.play()
         track
     }.getOrNull()
