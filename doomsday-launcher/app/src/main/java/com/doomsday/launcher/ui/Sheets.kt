@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import com.doomsday.launcher.boot.BootActivity
 import com.doomsday.launcher.charging.ChargingActivity
+import com.doomsday.launcher.charging.ChargingPickerActivity
 import com.doomsday.launcher.hotspot.EXTRA_RECEIVING
 import com.doomsday.launcher.hotspot.HotspotActivity
 import android.provider.Settings
@@ -176,7 +177,11 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
             ToggleRow("Titanium tint on all icons", prefs.tintIcons) { prefs.updateTintAll(it) }
             ToggleRow("DOOMSDAY emblem", prefs.showEmblem) { prefs.updateEmblem(it) }
             ToggleRow("Tilt the eclipse with the phone", prefs.tilt) { prefs.updateTilt(it) }
+            ToggleRow("Dark sphere inside the app ring", prefs.sphere) { prefs.updateSphere(it) }
             SectionTitle("CHARGING")
+            MenuRow("Choose charging animation") {
+                context.safeStart(Intent(context, ChargingPickerActivity::class.java))
+            }
             ToggleRow("Doomsday charging animation", prefs.charging) { prefs.updateCharging(it) }
             ToggleRow("Charging sound", prefs.chargeSound) { prefs.updateChargeSound(it) }
             MenuRow("Preview it") { context.safeStart(Intent(context, ChargingActivity::class.java)) }
@@ -201,6 +206,7 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
                 context.safeStart(Intent(context, HotspotActivity::class.java).putExtra(EXTRA_RECEIVING, true))
             }
             SectionTitle("START-UP")
+            ToggleRow("Intro audio and voice", prefs.intro) { prefs.updateIntro(it) }
             ToggleRow("Boot sequence after restart", prefs.boot) { prefs.updateBoot(it) }
             MenuRow("Preview boot sequence") { context.safeStart(Intent(context, BootActivity::class.java)) }
             SectionTitle("SYSTEM")

@@ -35,6 +35,22 @@ class LauncherPrefs(context: Context) {
         wallHome = store.getString("wallHome", "launcher") ?: "launcher"
     }
 
+    var intro by mutableStateOf(store.getBoolean("intro", true))
+        private set
+
+    fun updateIntro(value: Boolean) {
+        intro = value
+        store.edit().putBoolean("intro", value).apply()
+    }
+
+    var sphere by mutableStateOf(store.getBoolean("sphere", false))
+        private set
+
+    fun updateSphere(value: Boolean) {
+        sphere = value
+        store.edit().putBoolean("sphere", value).apply()
+    }
+
     var charging by mutableStateOf(store.getBoolean("charging", true))
         private set
 

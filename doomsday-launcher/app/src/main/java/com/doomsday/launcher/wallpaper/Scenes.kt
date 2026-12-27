@@ -31,7 +31,22 @@ enum class Wallpaper(val id: String, val label: String) {
     CITY("city", "Eclipse City"),
     WORLDS("worlds", "Colliding Worlds"),
     PORTAL("portal", "Portal Vortex"),
-    STORM("storm", "Emerald Storm");
+    STORM("storm", "Emerald Storm"),
+    HEX("hex", "Hex Shield"),
+    WARP("warp", "Warp Speed"),
+    CIRCUIT("circuit", "Circuit Grid"),
+    CRIMSON("crimson", "Crimson Eclipse"),
+    AURORA("aurora", "Aurora"),
+    HORIZON("horizon", "Neon Horizon"),
+    METEOR("meteor", "Meteor Shower"),
+    GEARS("gears", "Time Gears"),
+    HELIX("helix", "Energy Helix"),
+    RADAR("radar", "Radar Sweep"),
+    PLASMA("plasma", "Plasma Orbs"),
+    CRYSTAL("crystal", "Crystal Field"),
+    GYRO("gyro", "Gyro Rings"),
+    WEB("web", "Star Web"),
+    MOLTEN("molten", "Molten Cracks");
 
     fun create(): Scene = when (this) {
         CORE -> CoreScene()
@@ -39,6 +54,21 @@ enum class Wallpaper(val id: String, val label: String) {
         WORLDS -> WorldsScene()
         PORTAL -> PortalScene()
         STORM -> StormScene()
+        HEX -> HexShieldScene()
+        WARP -> WarpScene()
+        CIRCUIT -> CircuitScene()
+        CRIMSON -> CrimsonScene()
+        AURORA -> AuroraScene()
+        HORIZON -> HorizonScene()
+        METEOR -> MeteorScene()
+        GEARS -> GearScene()
+        HELIX -> HelixScene()
+        RADAR -> RadarScene()
+        PLASMA -> PlasmaScene()
+        CRYSTAL -> CrystalScene()
+        GYRO -> GyroScene()
+        WEB -> WebScene()
+        MOLTEN -> MoltenScene()
     }
 
     companion object {
@@ -61,7 +91,7 @@ private class CoreScene : Scene {
 }
 
 /** Heavy artwork is painted once into a bitmap; each frame only adds light movement on top. */
-private abstract class LayeredScene : Scene {
+internal abstract class LayeredScene : Scene {
     protected var w = 0f
     protected var h = 0f
     protected var d = 1f
@@ -116,7 +146,7 @@ private abstract class LayeredScene : Scene {
 }
 
 /** A list of drifting sparks that rise and fade, computed from the time alone. */
-private class Embers(count: Int, seed: Int) {
+internal class Embers(count: Int, seed: Int) {
     private val random = Random(seed)
     private val x = FloatArray(count) { random.nextFloat() }
     private val phase = FloatArray(count) { random.nextFloat() }

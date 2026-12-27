@@ -106,7 +106,9 @@ fun OrbitRing(
     Layout(
         modifier = Modifier.fillMaxSize().shard(stage, 1, 0f, 60f, 0f, -28f),
         content = {
-            EclipseCore(time, stage)
+            // The dark centre sphere is optional, so wallpapers show through.
+            val sphere = viewModel.prefs.sphere
+            if (sphere) EclipseCore(time, stage) else Box(Modifier)
             apps.forEach { app ->
                 key(app.key) {
                     AppTile(
@@ -129,7 +131,7 @@ fun OrbitRing(
                             radius = size.width / 2f
                         )
                         onDrawBehind {
-                            drawOval(glow)
+                            if (viewModel.prefs.sphere) drawOval(glow)
                         }
                     }
             )

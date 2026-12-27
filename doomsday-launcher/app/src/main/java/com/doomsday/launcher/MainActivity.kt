@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import com.doomsday.launcher.boot.BootActivity
+import com.doomsday.launcher.boot.IntroAudio
 import com.doomsday.launcher.data.PerformanceMode
 import com.doomsday.launcher.ui.DoomsdayTheme
 import com.doomsday.launcher.ui.LauncherRoot
@@ -21,7 +22,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-        BootActivity.playAfterRestart(this)
+        val booting = BootActivity.playAfterRestart(this)
+        if (!booting && savedInstanceState == null) IntroAudio.playOnStart(this)
         setContent {
             DoomsdayTheme {
                 LaunchedEffect(viewModel.prefs.mode) { applyRefreshRate(viewModel.prefs.mode) }

@@ -65,6 +65,11 @@ class ChargingView(context: Context) : View(context) {
         letterSpacing = 0.35f
     }
 
+    private val style = ChargeStyle.of(
+        context.getSharedPreferences("doomsday", Context.MODE_PRIVATE).getString("chargeStyle", null)
+    )
+    private val art = if (style == ChargeStyle.REACTOR) null else ChargeArt(style)
+
     private var level = 0
     private var levelText = "0%"
     private var status = "CHARGING"
@@ -111,6 +116,7 @@ class ChargingView(context: Context) : View(context) {
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        art?.build(w.toFloat(), h.toFloat(), density)
         core = min(w * 0.27f, h * 0.15f)
         val cx = w / 2f
         val cy = h * 0.46f
@@ -147,6 +153,12 @@ class ChargingView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val t = (SystemClock.uptimeMillis() - born) / 1000f
+        if (art != null) {
+            art.draw(canvas, t, level)
+            drawReadout(canvas, art)
+            if (isShown) postInvalidateOnAnimation()
+            return
+        }
         val intro = (t / 0.8f).coerceAtMost(1f)
         val away = 1f - intro
         // A slow drift keeps static pixels from resting in one place on AMOLED.
@@ -318,6 +330,15 @@ class ChargingView(context: Context) : View(context) {
         canvas.restore()
 
         if (isShown) postInvalidateOnAnimation()
+    }
+
+    /** Percentage and time left, below the artwork. */
+    private fun drawReadout(canvas: Canvas, art: ChargeArt) {
+        number.textSize = 64f * density
+        number.setShadowLayer(14f * density, 0f, 0f, Color.BLACK)
+        canvas.drawText(levelText, width / 2f, height * 0.74f, number)
+        caption.textSize = 14f * density
+        canvas.drawText(status, width / 2f, height * 0.74f + 34f * density, caption)
     }
 
     private fun ring(

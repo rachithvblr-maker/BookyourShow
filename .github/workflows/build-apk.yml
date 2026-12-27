@@ -40,3 +40,9 @@ jobs:
             --title "Doomsday Launcher 1.0.${{ github.run_number }}" \
             --notes "Download DoomsdayLauncher.apk on your phone and install it." \
             --latest=false
+      - name: Render previews of every design
+        run: |
+          ./gradlew testDebugUnitTest --stacktrace
+          gh release upload "doomsday-v1.0.${{ github.run_number }}" app/build/previews/*.png
+        env:
+          GH_TOKEN: ${{ github.token }}

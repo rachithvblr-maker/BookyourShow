@@ -31,6 +31,9 @@ Settings > "Set lock screen image" applies the eclipse-over-ruins art. A Doomsda
 ## Wallpapers
 Long press the home screen, then WALLPAPERS. Pick separately for home and lock: Containment Core, Eclipse City, Colliding Worlds, Portal Vortex, Emerald Storm.
 
+## Choices
+20 wallpapers, set separately for home and lock screen. 16 charging animations (Settings > Choose charging animation). Intro audio plays when the launcher starts, at most once every 30 minutes.
+
 ## Gestures
 | Gesture | Action |
 |---|---|

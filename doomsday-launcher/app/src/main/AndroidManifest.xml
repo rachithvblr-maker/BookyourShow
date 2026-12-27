@@ -4,6 +4,9 @@
     <!-- Visibility for launchable apps and the default phone/camera/browser apps. -->
     <queries>
         <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
@@ -75,6 +78,12 @@
 
         <activity
             android:name=".wallpaper.WallpaperPickerActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Doomsday" />
+
+        <activity
+            android:name=".charging.ChargingPickerActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.Doomsday" />

@@ -88,6 +88,12 @@ class WallpaperPickerActivity : ComponentActivity() {
                             if (lockTab) {
                                 lock = id
                                 store.edit().putString("wallLock", id).apply()
+                                scope.launch {
+                                    val choice = if (id == WALL_SAME) home else id
+                                    val done = applyLockScreen(this@WallpaperPickerActivity, choice)
+                                    val message = if (done) "Lock screen set" else "This phone blocked the lock screen change"
+                                    Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+                                }
                             } else {
                                 home = id
                                 store.edit().putString("wallHome", id).apply()
@@ -104,17 +110,12 @@ class WallpaperPickerActivity : ComponentActivity() {
                     }
                 }
             }
-            if (lockTab) {
-                Pill("SET AS STILL LOCK IMAGE", false, Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    scope.launch {
-                        val choice = if (lock == WALL_SAME) home else lock
-                        val done = applyLockScreen(this@WallpaperPickerActivity, choice)
-                        val message = if (done) "Lock screen updated" else "This phone blocked the lock screen change"
-                        Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-            Pill("TURN ON LIVE WALLPAPER", true, Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            BasicText(
+                if (lockTab) "Tap a picture to set it on the lock screen only." else "Tap a picture to set it on the home screen only.",
+                style = TextStyle(Silver, 12.sp),
+                modifier = Modifier.padding(top = 10.dp)
+            )
+            Pill("ANIMATE IT (LIVE WALLPAPER)", true, Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 openLiveWallpaperPicker()
             }
         }
