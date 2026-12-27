@@ -211,7 +211,7 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
                 context.safeStart(Intent(context, HotspotActivity::class.java).putExtra(EXTRA_RECEIVING, true))
             }
             SectionTitle("START-UP")
-            ToggleRow("Intro audio and voice", prefs.intro) { prefs.updateIntro(it) }
+            ToggleRow("Intro sound", prefs.intro) { prefs.updateIntro(it) }
             ToggleRow("Boot sequence after restart", prefs.boot) { prefs.updateBoot(it) }
             MenuRow("Preview boot sequence") { context.safeStart(Intent(context, BootActivity::class.java)) }
             SectionTitle("SYSTEM")

@@ -67,7 +67,7 @@ class PreviewTest {
     fun collision() {
         val moments = listOf(3600f, 1800f, 600f, 120f, 10f, -0.6f, -1.1f, -2.4f, -5f, -60f)
         sheet("collision", moments.map { "T ${-it}s" }) { i, canvas ->
-            val scene = IncursionScene(Worlds.entries[0]) { moments[i] }
+            val scene = IncursionScene(Worlds.entries[0], { moments[i] })
             scene.build(W.toFloat(), H.toFloat(), 1f)
             scene.render(canvas, 4.82f, 1f, 68)
         }

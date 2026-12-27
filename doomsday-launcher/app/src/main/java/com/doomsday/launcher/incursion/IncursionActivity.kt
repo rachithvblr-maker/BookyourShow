@@ -111,7 +111,7 @@ class IncursionActivity : ComponentActivity() {
                 daily = !daily
                 if (at > 0L) apply(at)
             }
-            BasicText("Collision point, spoken in the alert", style = TextStyle(Silver, 13.sp))
+            BasicText("Collision point, shown in the alert", style = TextStyle(Silver, 13.sp))
             Box(Modifier.fillMaxWidth().border(1.dp, Silver.copy(alpha = 0.3f)).padding(12.dp)) {
                 if (place.isEmpty()) BasicText("Earth", style = TextStyle(Silver.copy(alpha = 0.4f), 16.sp))
                 BasicTextField(

@@ -19,7 +19,6 @@ import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.doomsday.launcher.boot.IntroAudio
 import com.doomsday.launcher.charging.RATE
 import com.doomsday.launcher.charging.Synth
 import com.doomsday.launcher.wallpaper.IncursionScene
@@ -29,7 +28,7 @@ import kotlin.math.sin
 
 private const val STAY_AFTER = 20_000L
 
-/** Full-screen countdown over the collision itself, with siren and voice. Uses the alarm volume. */
+/** Full-screen countdown over the collision itself, with a siren and no speech. Uses the alarm volume. */
 class IncursionAlertActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var siren: AudioTrack? = null
@@ -56,30 +55,16 @@ class IncursionAlertActivity : Activity() {
     private fun schedule() {
         val left = target - System.currentTimeMillis()
         if (left <= 0L) return finish()
-        val place = IncursionClock.place(this)
         siren = loop(Synth(2.4f).apply {
             sweep(0f, 0.9f, 420f, 880f, 0.5f, 0.6f)
             sweep(0.95f, 0.9f, 880f, 420f, 0.5f, 0.6f)
             boom(1.9f, 0.7f)
         })
-        val words = if (left > 45_000L) {
-            "Incursion alert. Two worlds are on a collision course over $place. Impact in ${(left + 30_000L) / 60_000L} minutes."
-        } else {
-            "Incursion alert. Collision over $place is imminent."
-        }
-        say(1_200L, words)
-        if (left > 75_000L) say(left - 60_000L, "Sixty seconds to impact over $place.")
-        if (left > 35_000L) say(left - 30_000L, "Thirty seconds. The worlds are closing.")
-        if (left > 11_000L) say(left - 10_000L, "Ten. Nine. Eight. Seven. Six. Five. Four. Three. Two. One.")
-        handler.postDelayed({ impact(place) }, left)
+        handler.postDelayed({ impact() }, left)
         handler.postDelayed({ finish() }, left + STAY_AFTER)
     }
 
-    private fun say(after: Long, words: String) {
-        handler.postDelayed({ IntroAudio.speak(applicationContext, words, alarm = true) }, after)
-    }
-
-    private fun impact(place: String) {
+    private fun impact() {
         silence()
         Synth(6f).apply {
             boom(0f, 1f)
@@ -90,7 +75,6 @@ class IncursionAlertActivity : Activity() {
             boom(1.4f, 0.6f)
             boom(2.6f, 0.4f)
         }.play(AudioAttributes.USAGE_ALARM)
-        say(3_500L, "Impact. The incursion has reached $place.")
     }
 
     /** Repeats a short sound until stopped. */
