@@ -154,8 +154,8 @@ private fun clouds(size: Int, tint: Int, seed: Float) = unwrapped(size) { x, y, 
 }
 
 private fun cityLights(size: Int, seed: Float) = unwrapped(size) { x, y, z ->
-    val town = height(x, y, z, seed) > 0.525f && fbm(x * 9f, y * 9f + seed, z * 9f) > 0.55f
-    if (town && valueNoise(x * 70f, y * 70f, z * 70f) > 0.6f) 0xFFFFD27A.toInt() else 0
+    val town = height(x, y, z, seed) > 0.53f && fbm(x * 9f, y * 9f + seed, z * 9f) > 0.6f
+    if (town && valueNoise(x * 110f, y * 110f, z * 110f) > 0.68f) 0xB4FFC878.toInt() else 0
 }
 
 /** Night side, sunset band, ocean glint and atmosphere, laid over the turning surface. */
@@ -171,7 +171,7 @@ private fun sunlight(size: Int, air: Int): Bitmap {
             if (square > 1f) continue
             val z = sqrt(1f - square)
             val light = (x * SUN_X + y * SUN_Y + z * SUN_Z) / length
-            val day = ((light + 0.18f) / 0.75f).coerceIn(0f, 1f)
+            val day = ((light - 0.02f) / 0.72f).coerceIn(0f, 1f)
             val soft = day * day * (3f - 2f * day)
             val dark = 0.97f - 0.97f * soft
             var tone = Color.BLACK
@@ -215,6 +215,8 @@ internal class IncursionScene(
     private val centres = ArrayList<FloatArray>()
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val soft = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tiled = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val globeShape = Path().apply { addCircle(0f, 0f, 1f, Path.Direction.CW) }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
         letterSpacing = 0.12f
@@ -430,8 +432,8 @@ internal class IncursionScene(
             val from = ((asin(a) / TAU + 0.25f + turn) % 1f) * around
             val wide = ((asin(b) - asin(a)) / TAU) * around
             strip.set(from.toInt(), 0, (from + wide).toInt().coerceAtLeast(from.toInt() + 1), image.height)
-            target.set(x + a * r, y - r, x + b * r + 0.7f, y + r)
-            canvas.drawBitmap(image, strip, target, smooth)
+            target.set(x + a * r, y - r, x + b * r, y + r)
+            canvas.drawBitmap(image, strip, target, tiled)
         }
     }
 
@@ -449,7 +451,7 @@ internal class IncursionScene(
         canvas.drawBitmap(planet.shade, null, target, smooth)
         // City lights only show on the night side.
         night.reset()
-        night.addCircle(x - SUN_X * r * 1.35f, y - SUN_Y * r * 1.35f, r * 1.2f, Path.Direction.CW)
+        night.addCircle(x - SUN_X * r * 1.6f, y - SUN_Y * r * 1.6f, r * 1.2f, Path.Direction.CW)
         canvas.save()
         canvas.clipPath(night)
         wrap(canvas, planet.lights, turn, x, y, r)
@@ -516,7 +518,6 @@ internal class IncursionScene(
             val y = cy + sign * ay * (r - press)
             if (broken <= 0f) {
                 world(canvas, which, x, y, r)
-                light(canvas, cx, cy, w * (0.12f + p * 0.3f), 0xFFC070, (255 * (p / 0.6f).coerceAtMost(1f)).toInt())
                 continue
             }
             val image = snapshot(which, r)
@@ -538,11 +539,12 @@ internal class IncursionScene(
                 canvas.translate(x, y)
                 canvas.scale(r, r)
                 canvas.clipPath(shard)
+                canvas.clipPath(globeShape)
                 canvas.drawBitmap(image, null, target, smooth)
                 // Fresh fractures glow and then cool.
                 line.color = 0xFFFF5A14.toInt()
                 line.alpha = (230 * cooling * (r - far * 0.3f).coerceIn(r * 0.3f, r) / r).toInt()
-                line.strokeWidth = 7f * d / r
+                line.strokeWidth = 5f * d / r
                 canvas.drawPath(shard, line)
                 line.color = 0xFFFFE2A8.toInt()
                 line.alpha = (220 * cooling * cooling).toInt()
@@ -550,6 +552,9 @@ internal class IncursionScene(
                 canvas.drawPath(shard, line)
                 canvas.restore()
             }
+        }
+        if (broken <= 0f) {
+            light(canvas, cx, cy, w * (0.12f + p * 0.3f), 0xFFC070, (255 * (p / 0.6f).coerceAtMost(1f)).toInt())
         }
         // Fireball and dust thrown out sideways from the point of contact.
         val fire = exp(-p * 0.32f)
