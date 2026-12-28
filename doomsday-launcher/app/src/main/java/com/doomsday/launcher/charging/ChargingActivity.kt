@@ -14,7 +14,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-private const val SHOW_MILLIS = 20_000L
+private const val SHOW_MILLIS = 60_000L
 
 /** Full-screen charging show. Tap, unplug or wait to dismiss it. */
 class ChargingActivity : Activity() {

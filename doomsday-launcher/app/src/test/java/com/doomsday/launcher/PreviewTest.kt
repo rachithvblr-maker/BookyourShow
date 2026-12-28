@@ -73,6 +73,20 @@ class PreviewTest {
         }
     }
 
+    /** Each story at five moments, to check the whole loop. */
+    @Test
+    fun stories() {
+        val all = ChargeStyle.entries.filter { it.isStory }
+        val moments = listOf(1.2f, 3.3f, 4.9f, 6.9f, 8.3f)
+        all.chunked(5).forEachIndexed { page, group ->
+            sheet("stories${page + 1}", group.flatMap { s -> moments.map { "${s.label} ${it}s" } }) { i, canvas ->
+                val art = ChargeArt(group[i / 5])
+                art.build(W.toFloat(), H.toFloat(), 1f)
+                art.draw(canvas, moments[i % 5], 68)
+            }
+        }
+    }
+
     @Test
     fun charging() {
         val all = ChargeStyle.entries.filter { it != ChargeStyle.REACTOR }

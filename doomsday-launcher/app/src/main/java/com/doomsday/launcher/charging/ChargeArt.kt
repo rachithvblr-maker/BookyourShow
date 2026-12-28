@@ -28,6 +28,21 @@ private const val STEEL = 0xFF4A5E58.toInt()
 /** Every charging animation that can be picked. */
 enum class ChargeStyle(val id: String, val label: String, val tint: Int) {
     REACTOR("reactor", "Doomsday Core", GREEN),
+    STARJUMP("starjump", "Hyperspace Jump", AQUA),
+    DYSON("dyson", "Dyson Swarm", 0xFFFFC857.toInt()),
+    MECH("mech", "Titan Awakening", RED),
+    DEFENSE("defense", "Meteor Defense", GREEN),
+    RACER("racer", "Neon Racer", 0xFFFF2D95.toInt()),
+    SAUCER("saucer", "Saucer Harvest", GREEN),
+    NANO("nano", "Nanobot Morph", AQUA),
+    FLEET("fleet", "Fleet Battle", VIOLET),
+    ELEVATOR("elevator", "Space Elevator", AQUA),
+    TUNNEL("tunnel", "Hyper Tunnel", VIOLET),
+    ROCKET("rocket", "Rocket Launch", ORANGE),
+    DRAGON("dragon", "Energy Dragon", AQUA),
+    TESSERACT("tesseract", "Tesseract", VIOLET),
+    TERRAFORM("terraform", "Terraform", GREEN),
+    SUPERNOVA("supernova", "Supernova", GOLD),
     TANK("tank", "Liquid Tank", AQUA),
     CELL("cell", "Power Cell", GREEN),
     RING("ring", "Neon Ring", VIOLET),
@@ -49,6 +64,9 @@ enum class ChargeStyle(val id: String, val label: String, val tint: Int) {
     THRUSTER("thruster", "Thruster Ignition", AQUA),
     FUSION("fusion", "Fusion Chamber", 0xFFFF2D95.toInt()),
     MEGACITY("megacity", "Megacity Grid", AQUA);
+
+    /** The looping stories drawn by [StoryArt]. */
+    val isStory get() = this in STARJUMP..SUPERNOVA
 
     companion object {
         fun of(id: String?) = entries.firstOrNull { it.id == id } ?: REACTOR
@@ -80,7 +98,10 @@ class ChargeArt(private val style: ChargeStyle) {
     private var cy = 0f
     private var r = 0f
 
+    private val story = if (style.isStory) StoryArt(style) else null
+
     fun build(width: Float, height: Float, density: Float) {
+        story?.build(width, height, density)
         w = width
         h = height
         d = density
@@ -146,6 +167,10 @@ class ChargeArt(private val style: ChargeStyle) {
     fun draw(canvas: Canvas, t: Float, level: Int) {
         val tint = if (level < 20) RED else style.tint
         val full = level / 100f
+        if (story != null) {
+            story.draw(canvas, t, level)
+            return
+        }
         canvas.drawColor(0xFF010202.toInt())
         canvas.drawCircle(cx, cy, r * 2.2f, halo)
         scene?.render(canvas, t, 1f, level)
@@ -153,6 +178,10 @@ class ChargeArt(private val style: ChargeStyle) {
             ChargeStyle.BLACKHOLE, ChargeStyle.WORMHOLE, ChargeStyle.HOLO,
             ChargeStyle.THRUSTER, ChargeStyle.FUSION, ChargeStyle.MEGACITY -> Unit
             ChargeStyle.REACTOR -> Unit
+            ChargeStyle.STARJUMP, ChargeStyle.DYSON, ChargeStyle.MECH, ChargeStyle.DEFENSE, ChargeStyle.RACER,
+            ChargeStyle.SAUCER, ChargeStyle.NANO, ChargeStyle.FLEET, ChargeStyle.ELEVATOR, ChargeStyle.TUNNEL,
+            ChargeStyle.ROCKET, ChargeStyle.DRAGON, ChargeStyle.TESSERACT, ChargeStyle.TERRAFORM,
+            ChargeStyle.SUPERNOVA -> Unit
             ChargeStyle.TANK -> {
                 val surface = h - h * 0.92f * full
                 for (layer in 0 until 3) {
