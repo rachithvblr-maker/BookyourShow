@@ -77,7 +77,7 @@ class PreviewTest {
     @Test
     fun stories() {
         val all = ChargeStyle.entries.filter { it.isStory }
-        val moments = listOf(1.2f, 3.3f, 4.9f, 6.9f, 8.3f)
+        val moments = listOf(1.2f, 3.3f, 6.9f, 8.3f, 10.5f)
         all.chunked(5).forEachIndexed { page, group ->
             sheet("stories${page + 1}", group.flatMap { s -> moments.map { "${s.label} ${it}s" } }) { i, canvas ->
                 val art = ChargeArt(group[i / 5])

@@ -135,13 +135,13 @@ class StoryArt(private val style: ChargeStyle) {
         canvas.drawLine(x0, y0, x1, y1, stroke(WHITE, alpha, width * 0.35f))
     }
 
-    /** A closed shape from x, y pairs given in units of [size] around a point. */
-    private fun shape(x: Float, y: Float, size: Float, vararg points: Float): Path {
+    /** A closed shape from x, y pairs in units of [size]; [flip] = -1 mirrors it left to right. */
+    private fun shape(x: Float, y: Float, size: Float, vararg points: Float, flip: Float = 1f): Path {
         path.reset()
-        path.moveTo(x + points[0] * size, y + points[1] * size)
+        path.moveTo(x + points[0] * size * flip, y + points[1] * size)
         var i = 2
         while (i < points.size) {
-            path.lineTo(x + points[i] * size, y + points[i + 1] * size)
+            path.lineTo(x + points[i] * size * flip, y + points[i + 1] * size)
             i += 2
         }
         path.close()
@@ -290,7 +290,7 @@ class StoryArt(private val style: ChargeStyle) {
         for (side in -1..1 step 2) {
             val sx = side.toFloat()
             val off = sx * slide * w * 0.6f
-            canvas.drawPath(shape(cx + off, y, s * sx, 0.34f, 0.2f, 0.95f, 0.12f, 1.02f, 0.5f, 0.72f, 0.62f, 0.62f, 0.45f, 0.34f, 0.5f), paint(METAL))
+            canvas.drawPath(shape(cx + off, y, s, 0.34f, 0.2f, 0.95f, 0.12f, 1.02f, 0.5f, 0.72f, 0.62f, 0.62f, 0.45f, 0.34f, 0.5f, flip = sx), paint(METAL))
             canvas.drawPath(path, stroke(METAL_LIGHT, 255, 2f))
         }
         val rise = (1f - ramp(c, 1.2f, 2.4f)) * h * 0.5f
@@ -301,9 +301,9 @@ class StoryArt(private val style: ChargeStyle) {
         canvas.drawPath(path, stroke(CYAN, (80 + 150 * awake).toInt(), 1.6f))
         for (side in -1..1 step 2) {
             val sx = side.toFloat()
-            canvas.drawPath(shape(cx, y + drop, s * sx, 0.3f, -0.5f, 0.55f, -0.92f, 0.42f, -0.3f), paint(METAL))
+            canvas.drawPath(shape(cx, y + drop, s, 0.3f, -0.5f, 0.55f, -0.92f, 0.42f, -0.3f, flip = sx), paint(METAL))
             canvas.drawPath(path, stroke(METAL_LIGHT, 255, 2f))
-            canvas.drawPath(shape(cx, y + drop, s * sx, 0.05f, -0.34f, 0.27f, -0.42f, 0.22f, -0.27f, 0.07f, -0.25f), paint(RED, (40 + 215 * awake).toInt()))
+            canvas.drawPath(shape(cx, y + drop, s, 0.05f, -0.34f, 0.27f, -0.42f, 0.22f, -0.27f, 0.07f, -0.25f, flip = sx), paint(RED, (40 + 215 * awake).toInt()))
             glow(canvas, cx + sx * s * 0.16f, y + drop - s * 0.34f, s * 0.3f * awake, RED)
         }
         for (i in 0 until 4) {
@@ -740,7 +740,7 @@ class StoryArt(private val style: ChargeStyle) {
         box.set(x - s * 0.55f, y + s * 1.2f + fall, x + s * 0.55f, y + s * 3f + fall)
         canvas.drawRect(box, paint(METAL_LIGHT))
         canvas.drawRect(box, stroke(CYAN, 200, 1.4f))
-        for (side in -1..1 step 2) canvas.drawPath(shape(x, y + s * 2.3f + fall, s * side, 0.55f, 0f, 1.15f, 0.8f, 0.55f, 0.75f), paint(RED))
+        for (side in -1..1 step 2) canvas.drawPath(shape(x, y + s * 2.3f + fall, s, 0.55f, 0f, 1.15f, 0.8f, 0.55f, 0.75f, flip = side.toFloat()), paint(RED))
         canvas.restore()
         box.set(x - s * 0.5f, y - s * 0.6f, x + s * 0.5f, y + s * 1.2f)
         canvas.drawRect(box, paint(0xFFD8E0E6.toInt()))
