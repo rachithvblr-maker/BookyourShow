@@ -135,6 +135,16 @@ private fun cracks(width: Int): Bitmap {
     return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
 }
 
+/** A plain in-memory copy of a decoded picture, in the one form every canvas can wrap on a mesh. */
+private fun plainCopy(source: Bitmap): Bitmap {
+    val pixels = IntArray(source.width * source.height)
+    source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+    val copy = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    copy.setPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+    source.recycle()
+    return copy
+}
+
 /** Cloud cover arrives as grey levels; turn brightness into transparency. */
 private fun veil(grey: Bitmap): Bitmap {
     val pixels = IntArray(grey.width * grey.height)
@@ -810,7 +820,7 @@ internal class IncursionScene(
             val source = assets ?: return
             fun read(name: String) = source.open("earth/$name.jpg").use { BitmapFactory.decodeStream(it) }
             maps = runCatching {
-                EarthMaps(read("day"), read("night"), veil(read("clouds")), cracks(768))
+                EarthMaps(plainCopy(read("day")), plainCopy(read("night")), veil(read("clouds")), cracks(768))
             }.getOrNull()
         }
     }
