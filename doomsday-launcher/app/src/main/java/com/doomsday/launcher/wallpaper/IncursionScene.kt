@@ -522,6 +522,8 @@ internal class IncursionScene(
         canvas.restore()
     }
 
+    private fun span(): Float = if (override != null) overrideSpan else IncursionClock.span()
+
     /** Space between the surfaces: always shrinking, faster near the end, zero only at impact. */
     private fun gap(left: Float): Float {
         if (left <= 0f) return 0f
