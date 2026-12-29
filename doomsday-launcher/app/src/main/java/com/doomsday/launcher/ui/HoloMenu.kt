@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -42,8 +41,16 @@ fun HoloMenu(
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
-    val options = listOf("EDIT APPS" to onEditApps, "WALLPAPERS" to onWallpaper, "SETTINGS" to onSettings)
-    val rows = remember { List(3) { Animatable(0f) } }
+    val options = listOf(
+        "EDIT APPS" to onEditApps,
+        "Wallpaper" to onWallpaper,
+        "SETTINGS" to onSettings,
+        "Switch Realm" to {
+            onDismiss()
+            ThemeState.switchRealm()
+        }
+    )
+    val rows = remember { List(4) { Animatable(0f) } }
     rows.forEachIndexed { index, row ->
         LaunchedEffect(row) {
             delay(index * 55L)
@@ -64,11 +71,11 @@ fun HoloMenu(
         val step = with(density) { 66.dp.toPx() }
         val margin = with(density) { 24.dp.toPx() }
         val left = (anchor.x - itemWidth / 2f).coerceIn(margin, width - itemWidth - margin)
-        val top = (anchor.y - step * 3.4f).coerceIn(margin * 3f, height - step * 3f - margin * 3f)
+        val top = (anchor.y - step * 4.4f).coerceIn(margin * 3f, height - step * 4f - margin * 3f)
 
         Canvas(Modifier.fillMaxSize()) {
             val p = rows[0].value
-            val end = Offset(left + itemWidth / 2f, top + step * 3f - (step - itemHeight))
+            val end = Offset(left + itemWidth / 2f, top + step * 4f - (step - itemHeight))
             drawLine(Doom.Emerald, anchor, anchor + (end - anchor) * p, 1.5.dp.toPx(), alpha = 0.7f)
             drawCircle(Doom.Emerald, 30.dp.toPx() * p, anchor, alpha = 0.6f, style = Stroke(2.dp.toPx()))
             drawCircle(Doom.Titanium, 5.dp.toPx() * p, anchor)

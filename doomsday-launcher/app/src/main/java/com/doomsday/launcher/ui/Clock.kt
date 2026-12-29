@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.FloatState
@@ -130,12 +129,12 @@ fun DoomClock(time: FloatState, modifier: Modifier = Modifier) {
                         }
                         val glow = Paint(metal).apply {
                             shader = null
-                            color = 0x2600E676
+                            color = Doom.Emerald.copy(alpha = 0.15f).toArgb()
                             strokeWidth = unit * 2.3f
                         }
                         val sheen = LinearGradient(
                             0f, 0f, unit * 9f, unit * 4f,
-                            intArrayOf(0, 0xF0FFFFFF.toInt(), 0x9000E676.toInt(), 0),
+                            intArrayOf(0, 0xF0FFFFFF.toInt(), Doom.Emerald.copy(alpha = 0.56f).toArgb(), 0),
                             floatArrayOf(0f, 0.45f, 0.65f, 1f),
                             Shader.TileMode.CLAMP
                         )

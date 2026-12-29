@@ -31,12 +31,16 @@ class ChargingActivity : Activity() {
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        val view = ChargingView(this)
+        // The picker previews the chosen Doomsday style whatever the charging choice is.
+        val moon = !intent.getBooleanExtra("styles", false) && ChargingView.moonChosen()
+        val view = ChargingView(this, moon)
         view.setOnClickListener { finish() }
         setContentView(view)
 
         val prefs = getSharedPreferences("doomsday", Context.MODE_PRIVATE)
-        if (savedInstanceState == null && prefs.getBoolean("chargeSound", true)) ChargeSound.play(this)
+        if (savedInstanceState == null && prefs.getBoolean("chargeSound", true)) {
+            if (moon) ChargeSound.playEgyptian(this) else ChargeSound.play(this)
+        }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, view).apply {

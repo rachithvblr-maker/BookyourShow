@@ -9,8 +9,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
-import com.doomsday.launcher.boot.BootActivity
-import com.doomsday.launcher.boot.IntroAudio
+import com.doomsday.launcher.boot.IntroManager
+import com.doomsday.launcher.ui.RealmBlade
+import com.doomsday.launcher.ui.ThemeState
+import androidx.compose.runtime.key
 import com.doomsday.launcher.data.PerformanceMode
 import com.doomsday.launcher.ui.DoomsdayTheme
 import com.doomsday.launcher.ui.LauncherRoot
@@ -22,12 +24,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-        val booting = BootActivity.playAfterRestart(this)
-        if (!booting && savedInstanceState == null) IntroAudio.playOnStart(this)
+        if (savedInstanceState == null) IntroManager.playIfDue(this)
         setContent {
             DoomsdayTheme {
                 LaunchedEffect(viewModel.prefs.mode) { applyRefreshRate(viewModel.prefs.mode) }
-                LauncherRoot(viewModel)
+                // Rebuilt per realm, so nothing keeps the other realm's colours.
+                key(ThemeState.mode) { LauncherRoot(viewModel) }
+                RealmBlade()
             }
         }
     }

@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -76,7 +75,17 @@ private val TitaniumFilter = ColorFilter.colorMatrix(
         )
     )
 )
-private val MonochromeFilter = ColorFilter.tint(Doom.Titanium)
+/** The same treatment warmed to ivory and gold. */
+private val GoldFilter = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            0.24f, 0.80f, 0.08f, 0f, 14f,
+            0.19f, 0.66f, 0.07f, 0f, 8f,
+            0.11f, 0.36f, 0.04f, 0f, 4f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+)
 private val Squircle = RoundedCornerShape(32)
 
 /** Remembers where an icon sits and where it was touched, without recomposing. */
@@ -260,8 +269,8 @@ fun AppIcon(app: AppEntry, tinted: Boolean, repository: AppRepository, modifier:
                     bitmap = it.image,
                     contentDescription = app.label,
                     colorFilter = when {
-                        it.monochrome -> MonochromeFilter
-                        tinted -> TitaniumFilter
+                        it.monochrome -> ColorFilter.tint(Doom.Titanium)
+                        tinted -> if (ThemeState.moon) GoldFilter else TitaniumFilter
                         else -> null
                     },
                     modifier = if (it.monochrome) Modifier.size(40.dp) else Modifier.size(42.dp).clip(Squircle)

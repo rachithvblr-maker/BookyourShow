@@ -1,52 +1,57 @@
 package com.doomsday.launcher.boot
 
 import android.app.Activity
-import android.content.Context
-import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
+import android.os.SystemClock
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.doomsday.launcher.charging.Synth
 
-/** The start-up sequence. Tap to skip. */
+/** The start-up sequence, with a skip button. */
 class BootActivity : Activity() {
-    private val handler = Handler(Looper.getMainLooper())
-    private val close = Runnable { finish() }
+    private var player: RealmAudioPlayer? = null
+    private var born = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val view = BootView(this)
-        view.setOnClickListener { finish() }
+        born = SystemClock.uptimeMillis()
+        val audio = RealmAudioPlayer(this)
+        player = audio
+        val view = IntroView(this) {
+            val elapsed = if (audio.playing) audio.positionMs.toLong() else SystemClock.uptimeMillis() - born
+            // The extra second covers a player that stops just short of its full length.
+            val over = SystemClock.uptimeMillis() - born > audio.durationMs + 1_000L
+            if (over) 1f else elapsed / audio.durationMs.toFloat()
+        }
+        view.onSkip = ::end
+        view.onDone = ::end
         setContentView(view)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, view).apply {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        if (savedInstanceState == null) IntroAudio.play(this)
-        handler.postDelayed(close, (BOOT_SECONDS * 1000).toLong() + 100L)
+        val sound = getSharedPreferences("doomsday", MODE_PRIVATE).getBoolean("intro", true)
+        if (sound && Synth.allowed(this)) audio.start { born = SystemClock.uptimeMillis() }
+    }
+
+    private fun end() {
+        IntroManager.markPlayed(this)
+        player?.release()
+        finish()
+    }
+
+    override fun onStop() {
+        // A screen that was only up for a moment was never really seen, so it plays next time.
+        if (SystemClock.uptimeMillis() - born > 1_500L) IntroManager.markPlayed(this)
+        player?.release()
+        super.onStop()
+        finish()
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(close)
+        player?.release()
         super.onDestroy()
-    }
-
-    companion object {
-        /** Plays the sequence on the first home screen after each restart of the phone. */
-        fun playAfterRestart(context: Context): Boolean {
-            val prefs = context.getSharedPreferences("doomsday", Context.MODE_PRIVATE)
-            val boots = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
-            if (boots < 0 || prefs.getInt("bootSeen", -1) == boots) return false
-            prefs.edit().putInt("bootSeen", boots).apply()
-            if (!prefs.getBoolean("boot", true)) return false
-            // The clock behind the quiet period restarts with the phone.
-            prefs.edit().remove("introAt").apply()
-            context.startActivity(Intent(context, BootActivity::class.java))
-            return true
-        }
     }
 }

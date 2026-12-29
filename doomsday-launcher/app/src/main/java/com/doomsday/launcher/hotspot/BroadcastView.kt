@@ -1,5 +1,6 @@
 package com.doomsday.launcher.hotspot
 
+import com.doomsday.launcher.ui.tr
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -137,10 +138,10 @@ class BroadcastView(context: Context, private val receiving: Boolean) : View(con
 
         title.textSize = 22f * density
         title.color = Color.WHITE
-        canvas.drawText(if (receiving) "RECEIVING" else "BROADCASTING", cx, cy + unit * 4.3f, title)
+        canvas.drawText(tr(if (receiving) "RECEIVING" else "BROADCASTING"), cx, cy + unit * 4.3f, title)
         title.textSize = 12f * density
         title.color = EMERALD
-        canvas.drawText(if (receiving) "WI-FI ONLINE" else "HOTSPOT ONLINE", cx, cy + unit * 4.3f + 28f * density, title)
+        canvas.drawText(tr(if (receiving) "WI-FI ONLINE" else "HOTSPOT ONLINE"), cx, cy + unit * 4.3f + 28f * density, title)
 
         if (isShown) postInvalidateOnAnimation()
     }

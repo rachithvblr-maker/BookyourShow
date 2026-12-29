@@ -73,7 +73,7 @@ fun MagneticDock(
             .drawWithCache {
                 val reach = 64.dp.toPx()
                 val glow = Brush.radialGradient(
-                    listOf(Color(0xB000E676), Color.Transparent),
+                    listOf(Doom.Emerald.copy(alpha = 0.69f), Color.Transparent),
                     center = Offset(0f, size.height),
                     radius = reach
                 )

@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicText
+import com.doomsday.launcher.ui.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -41,8 +41,8 @@ import androidx.compose.ui.unit.sp
 import java.util.Calendar
 import java.util.Date
 
-private val Emerald = Color(0xFF00E676)
-private val Silver = Color(0xFFD0D7D4)
+private val Emerald get() = com.doomsday.launcher.ui.Doom.Emerald
+private val Silver get() = com.doomsday.launcher.ui.Doom.Titanium
 
 /** Set when the two worlds collide. */
 class IncursionActivity : ComponentActivity() {

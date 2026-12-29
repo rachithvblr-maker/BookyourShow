@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.text.BasicText
+import com.doomsday.launcher.ui.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,8 +49,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Emerald = Color(0xFF00E676)
-private val Silver = Color(0xFFD0D7D4)
+private val Emerald get() = com.doomsday.launcher.ui.Doom.Emerald
+private val Silver get() = com.doomsday.launcher.ui.Doom.Titanium
 
 /** Choose a wallpaper for the home screen and another for the lock screen. */
 class WallpaperPickerActivity : ComponentActivity() {
@@ -64,7 +64,7 @@ class WallpaperPickerActivity : ComponentActivity() {
         val store = remember { getSharedPreferences("doomsday", Context.MODE_PRIVATE) }
         val scope = rememberCoroutineScope()
         var lockTab by remember { mutableStateOf(false) }
-        var home by remember { mutableStateOf(store.getString("wallHome", WALL_LAUNCHER) ?: WALL_LAUNCHER) }
+        var home by remember { mutableStateOf(homeChoice(this)) }
         var lock by remember { mutableStateOf(lockChoice(this@WallpaperPickerActivity)) }
         val scenes = Wallpaper.entries.map { it.id to it.label }
         val options = if (lockTab) scenes else listOf(WALL_LAUNCHER to "Launcher eclipse") + scenes
@@ -90,14 +90,14 @@ class WallpaperPickerActivity : ComponentActivity() {
                         Modifier.clickable {
                             if (lockTab) {
                                 lock = id
-                                store.edit().putString("wallLock", id).apply()
+                                store.edit().putString(wallKey("wallLock"), id).apply()
                                 scope.launch {
                                     val message = applyToLock(this@WallpaperPickerActivity, id)
                                     Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
                                 }
                             } else {
                                 home = id
-                                store.edit().putString("wallHome", id).apply()
+                                store.edit().putString(wallKey("wallHome"), id).apply()
                             }
                         },
                         horizontalAlignment = Alignment.CenterHorizontally

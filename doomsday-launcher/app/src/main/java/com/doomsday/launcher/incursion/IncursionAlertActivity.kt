@@ -1,5 +1,6 @@
 package com.doomsday.launcher.incursion
 
+import com.doomsday.launcher.ui.tr
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
@@ -127,12 +128,13 @@ private class AlertView(context: Context, private val target: Long, private val 
     }
 
     private fun line(canvas: Canvas, words: String, y: Float, size: Float, color: Int) {
+        val shown = tr(words)
         text.textSize = size * dp
         text.color = color
         // Long place names shrink to fit.
-        val wide = text.measureText(words)
+        val wide = text.measureText(shown)
         if (wide > width * 0.92f) text.textSize *= width * 0.92f / wide
-        canvas.drawText(words, width / 2f, y, text)
+        canvas.drawText(shown, width / 2f, y, text)
     }
 
     override fun onDraw(canvas: Canvas) {

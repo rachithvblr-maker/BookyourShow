@@ -1,0 +1,57 @@
+package com.doomsday.launcher.boot
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
+import com.doomsday.launcher.R
+
+/** Plays the intro theme, ducking other audio while it does. */
+class RealmAudioPlayer(private val context: Context) {
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+        .build()
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        .setAudioAttributes(attributes)
+        .build()
+    private var player: MediaPlayer? = null
+
+    var playing = false
+        private set
+    var durationMs = 18_180
+        private set
+    val positionMs: Int get() = player?.takeIf { playing }?.currentPosition ?: 0
+
+    /** Decoding is prepared in the background; [onStarted] runs once sound begins. */
+    fun start(onStarted: () -> Unit) {
+        runCatching {
+            val media = MediaPlayer()
+            player = media
+            media.setAudioAttributes(attributes)
+            context.resources.openRawResourceFd(R.raw.moon_knight_theme).use {
+                media.setDataSource(it.fileDescriptor, it.startOffset, it.length)
+            }
+            media.setOnPreparedListener {
+                if (player !== it) return@setOnPreparedListener
+                audio.requestAudioFocus(focus)
+                if (it.duration > 0) durationMs = it.duration
+                it.start()
+                playing = true
+                onStarted()
+            }
+            media.prepareAsync()
+        }.onFailure { release() }
+    }
+
+    fun release() {
+        playing = false
+        player?.let {
+            runCatching { it.release() }
+            audio.abandonAudioFocusRequest(focus)
+        }
+        player = null
+    }
+}

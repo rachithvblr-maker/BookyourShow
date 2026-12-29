@@ -1,5 +1,6 @@
 package com.doomsday.launcher.wallpaper
 
+import com.doomsday.launcher.ui.ThemeState
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -24,15 +25,24 @@ private const val PALE = 0xFFEFFFF8.toInt()
 
 const val WALL_LAUNCHER = "launcher"
 
+/** Each realm keeps its own home and lock choices. */
+fun wallKey(base: String) = if (ThemeState.moon) "${base}Moon" else base
+
+fun homeChoice(context: android.content.Context): String =
+    context.getSharedPreferences("doomsday", android.content.Context.MODE_PRIVATE)
+        .getString(wallKey("wallHome"), null) ?: WALL_LAUNCHER
+
 /** The lock screen's own picture. It never follows the home screen. */
 fun lockChoice(context: android.content.Context): String {
     val saved = context.getSharedPreferences("doomsday", android.content.Context.MODE_PRIVATE)
-        .getString("wallLock", null)
-    return Wallpaper.entries.firstOrNull { it.id == saved }?.id ?: Wallpaper.CITY.id
+        .getString(wallKey("wallLock"), null)
+    return Wallpaper.entries.firstOrNull { it.id == saved }?.id
+        ?: if (ThemeState.moon) Wallpaper.MOON.id else Wallpaper.CITY.id
 }
 
 /** Every wallpaper that can be picked. */
 enum class Wallpaper(val id: String, val label: String) {
+    MOON("moon", "Khonshu Night Sky"),
     INC_EARTH("incursion1", "Incursion: Earth vs Red"),
     INC_VIOLET("incursion2", "Incursion: Emerald vs Violet"),
     INC_ICE("incursion3", "Incursion: Ice vs Fire"),
@@ -65,6 +75,7 @@ enum class Wallpaper(val id: String, val label: String) {
     MOLTEN("molten", "Molten Cracks");
 
     fun create(): Scene = when (this) {
+        MOON -> MoonScene()
         INC_EARTH -> IncursionScene(Worlds.EARTH_RED)
         INC_VIOLET -> IncursionScene(Worlds.EMERALD_VIOLET)
         INC_ICE -> IncursionScene(Worlds.ICE_FIRE)

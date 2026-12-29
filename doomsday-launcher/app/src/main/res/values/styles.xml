@@ -6,4 +6,9 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDisablePreview">false</item>
     </style>
+    <!-- See-through, so the intro can dissolve into the home screen. -->
+    <style name="Theme.Doomsday.Intro">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
 </resources>

@@ -1,5 +1,9 @@
 package com.doomsday.launcher.charging
 
+import com.doomsday.launcher.ui.tr
+import com.doomsday.launcher.ui.glyphTypeface
+import com.doomsday.launcher.ui.ThemeState
+import com.doomsday.launcher.ui.ChargingAnimMode
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -33,7 +37,8 @@ private const val SILVER = 0xFFD0D7D4.toInt()
 private const val CRIMSON = 0xFFFF2D55.toInt()
 
 /** Energy streams into the core, which fills with plasma up to the battery level. */
-class ChargingView(context: Context) : View(context) {
+class ChargingView(context: Context, private val moon: Boolean = moonChosen()) : View(context) {
+    private val moonShow = if (moon) MoonCharge() else null
     private val random = Random(77)
     private val moteAngle = FloatArray(MOTES) { random.nextFloat() * TWO_PI }
     private val motePhase = FloatArray(MOTES) { random.nextFloat() }
@@ -68,7 +73,7 @@ class ChargingView(context: Context) : View(context) {
     private val style = ChargeStyle.of(
         context.getSharedPreferences("doomsday", Context.MODE_PRIVATE).getString("chargeStyle", null)
     )
-    private val art = if (style == ChargeStyle.REACTOR) null else ChargeArt(style)
+    private val art = if (moon || style == ChargeStyle.REACTOR) null else ChargeArt(style)
 
     private var level = 0
     private var levelText = "0%"
@@ -117,6 +122,8 @@ class ChargingView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         art?.build(w.toFloat(), h.toFloat(), density)
+        moonShow?.build(w.toFloat(), h.toFloat(), density)
+        if (ThemeState.glyphs) caption.typeface = glyphTypeface(context)
         core = min(w * 0.27f, h * 0.15f)
         val cx = w / 2f
         val cy = h * 0.46f
@@ -153,9 +160,15 @@ class ChargingView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val t = (SystemClock.uptimeMillis() - born) / 1000f
+        if (moonShow != null) {
+            moonShow.draw(canvas, t, level)
+            drawReadout(canvas)
+            if (isShown) postInvalidateOnAnimation()
+            return
+        }
         if (art != null) {
             art.draw(canvas, t, level)
-            drawReadout(canvas, art)
+            drawReadout(canvas)
             if (isShown) postInvalidateOnAnimation()
             return
         }
@@ -324,21 +337,21 @@ class ChargingView(context: Context) : View(context) {
         number.textSize = core * 0.62f
         canvas.drawText(levelText, x0, y0 + core * 0.22f, number)
         caption.textSize = 14f * density
-        canvas.drawText(status, x0, y0 + core * 2.15f, caption)
+        canvas.drawText(tr(status), x0, y0 + core * 2.15f, caption)
         caption.textSize = 10f * density
-        canvas.drawText("DOOMSDAY CORE", x0, y0 + core * 2.15f + 24f * density, caption)
+        canvas.drawText(tr("DOOMSDAY CORE"), x0, y0 + core * 2.15f + 24f * density, caption)
         canvas.restore()
 
         if (isShown) postInvalidateOnAnimation()
     }
 
     /** Percentage and time left, below the artwork. */
-    private fun drawReadout(canvas: Canvas, art: ChargeArt) {
+    private fun drawReadout(canvas: Canvas) {
         number.textSize = 64f * density
         number.setShadowLayer(14f * density, 0f, 0f, Color.BLACK)
         canvas.drawText(levelText, width / 2f, height * 0.74f, number)
         caption.textSize = 14f * density
-        canvas.drawText(status, width / 2f, height * 0.74f + 34f * density, caption)
+        canvas.drawText(tr(status), width / 2f, height * 0.74f + 34f * density, caption)
     }
 
     private fun ring(
@@ -350,6 +363,15 @@ class ChargingView(context: Context) : View(context) {
         line.strokeWidth = width * density
         for (i in 0 until parts) {
             canvas.drawArc(box, turn + i * 360f / parts, sweep, false, line)
+        }
+    }
+
+    companion object {
+        /** The charging choice decides the show; "off" previews follow the realm. */
+        fun moonChosen() = when (ThemeState.chargeMode) {
+            ChargingAnimMode.MOON_KNIGHT_ONLY -> true
+            ChargingAnimMode.DOOMSDAY_ONLY -> false
+            ChargingAnimMode.OFF -> ThemeState.moon
         }
     }
 

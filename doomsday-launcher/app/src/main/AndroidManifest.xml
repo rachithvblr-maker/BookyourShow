@@ -117,8 +117,7 @@
             android:name=".boot.BootActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.Doomsday" />
+            android:theme="@style/Theme.Doomsday.Intro" />
 
         <activity
             android:name=".hotspot.HotspotActivity"

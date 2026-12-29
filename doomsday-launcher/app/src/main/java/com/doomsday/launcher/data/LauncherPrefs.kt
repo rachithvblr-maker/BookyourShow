@@ -1,5 +1,6 @@
 package com.doomsday.launcher.data
 
+import com.doomsday.launcher.wallpaper.homeChoice
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,7 @@ enum class PerformanceMode(val label: String) {
 
 /** Settings backed by SharedPreferences and exposed as Compose state. */
 class LauncherPrefs(context: Context) {
+    private val app = context.applicationContext
     private val store = context.getSharedPreferences("doomsday", Context.MODE_PRIVATE)
 
     var mode by mutableStateOf(
@@ -27,12 +29,12 @@ class LauncherPrefs(context: Context) {
     var tilt by mutableStateOf(store.getBoolean("tilt", true))
         private set
 
-    var wallHome by mutableStateOf(store.getString("wallHome", "launcher") ?: "launcher")
+    var wallHome by mutableStateOf(homeChoice(context))
         private set
 
     /** The picker is a separate screen, so read its choice again on return. */
     fun reloadWallpaper() {
-        wallHome = store.getString("wallHome", "launcher") ?: "launcher"
+        wallHome = homeChoice(app)
     }
 
     var intro by mutableStateOf(store.getBoolean("intro", true))
@@ -49,14 +51,6 @@ class LauncherPrefs(context: Context) {
     fun updateSphere(value: Boolean) {
         sphere = value
         store.edit().putBoolean("sphere", value).apply()
-    }
-
-    var charging by mutableStateOf(store.getBoolean("charging", true))
-        private set
-
-    fun updateCharging(value: Boolean) {
-        charging = value
-        store.edit().putBoolean("charging", value).apply()
     }
 
     var hotspot by mutableStateOf(store.getBoolean("hotspot", true))

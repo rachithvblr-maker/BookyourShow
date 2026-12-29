@@ -1,5 +1,7 @@
 package com.doomsday.launcher.charging
 
+import com.doomsday.launcher.ui.ThemeState
+import com.doomsday.launcher.ui.ChargingAnimMode
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -26,7 +28,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.text.BasicText
+import com.doomsday.launcher.ui.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +47,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val Emerald = Color(0xFF00E676)
-private val Silver = Color(0xFFD0D7D4)
+private val Emerald get() = com.doomsday.launcher.ui.Doom.Emerald
+private val Silver get() = com.doomsday.launcher.ui.Doom.Titanium
 
 /** Choose the charging animation. */
 class ChargingPickerActivity : ComponentActivity() {
@@ -96,6 +98,8 @@ class ChargingPickerActivity : ComponentActivity() {
                         Modifier.clickable {
                             chosen = style
                             store.edit().putString("chargeStyle", style.id).apply()
+                            // Picking a style means wanting to see it when plugged in.
+                            ThemeState.setCharging(this@ChargingPickerActivity, ChargingAnimMode.DOOMSDAY_ONLY)
                         },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -129,7 +133,9 @@ class ChargingPickerActivity : ComponentActivity() {
                     .border(1.dp, Emerald)
                     .background(Emerald.copy(alpha = 0.18f))
                     .clickable {
-                        startActivity(Intent(this@ChargingPickerActivity, ChargingActivity::class.java))
+                        startActivity(
+                            Intent(this@ChargingPickerActivity, ChargingActivity::class.java).putExtra("styles", true)
+                        )
                     }
                     .padding(vertical = 13.dp),
                 contentAlignment = Alignment.Center

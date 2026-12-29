@@ -1,5 +1,6 @@
 package com.doomsday.launcher.wallpaper
 
+import com.doomsday.launcher.ui.tr
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -597,13 +598,13 @@ internal class IncursionScene(
         label.color = 0xFFD0D7D4.toInt()
         label.alpha = 180
         label.textSize = w * 0.03f
-        canvas.drawText("SEPARATION", x, h * 0.715f, label)
+        canvas.drawText(tr("SEPARATION"), x, h * 0.715f, label)
         label.alpha = 255
         label.textSize = w * 0.052f
-        canvas.drawText("%,d KM".format(km), x, h * 0.745f, label)
+        canvas.drawText(tr("%,d KM".format(km)), x, h * 0.745f, label)
         label.alpha = 180
         label.textSize = w * 0.03f
-        canvas.drawText("IMPACT IN %d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60), x, h * 0.77f, label)
+        canvas.drawText(tr("IMPACT IN") + " %d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60), x, h * 0.77f, label)
     }
 
     /** In the last two minutes air and rock are dragged across the gap between the worlds. */

@@ -1,5 +1,8 @@
 package com.doomsday.launcher.ui
 
+import com.doomsday.launcher.wallpaper.Wallpaper
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import com.doomsday.launcher.wallpaper.WALL_LAUNCHER
 import com.doomsday.launcher.wallpaper.WallpaperPickerActivity
 import android.app.ActivityOptions
@@ -30,7 +33,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.FloatState
@@ -243,6 +245,9 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         }
     }
 
+    // Each realm remembers its own wallpaper.
+    LaunchedEffect(ThemeState.mode) { prefs.reloadWallpaper() }
+
     CompositionLocalProvider(LocalStage provides stage) {
     Box(Modifier.fillMaxSize().background(Doom.Obsidian)) {
         Box(
@@ -291,7 +296,9 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 }
                 .rippleTouches(ripples, well)
         ) {
-            if (prefs.wallHome == WALL_LAUNCHER) {
+            if (prefs.wallHome == WALL_LAUNCHER && ThemeState.moon) {
+                SceneBackground(Wallpaper.MOON.id, time)
+            } else if (prefs.wallHome == WALL_LAUNCHER) {
                 EclipseBackground(time, stage, swarm, ripples, useShader = false)
                 SciFiFx(time, stage, orbit)
             } else {
@@ -357,7 +364,7 @@ private fun BreachOverlay(stage: Stage) {
                 val band = 90.dp.toPx()
                 val flash = Brush.verticalGradient(
                     0f to Color.Transparent,
-                    0.3f to Color(0x8000E676),
+                    0.3f to Doom.Emerald.copy(alpha = 0.5f),
                     0.5f to Color(0xF0F4F7F6),
                     0.7f to Color(0x808A7CFF),
                     1f to Color.Transparent,
@@ -430,10 +437,23 @@ private fun HomeContent(
                 DoomClock(time)
                 BatteryArc(time)
             }
+            // The realm switch, always one tap away.
+            Text(
+                "Switch Realm",
+                color = Doom.Emerald,
+                fontSize = 11.sp,
+                letterSpacing = 3.sp,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .padding(top = 10.dp, end = 18.dp)
+                    .glass(CircleShape)
+                    .clickable { ThemeState.switchRealm() }
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            )
             Spacer(Modifier.weight(1f))
             if (prefs.showEmblem) {
                 Text(
-                    "DOOMSDAY",
+                    if (ThemeState.moon) "Khonshu" else "DOOMSDAY",
                     color = Doom.Titanium.copy(alpha = 0.4f),
                     fontSize = 10.sp,
                     letterSpacing = 9.sp,

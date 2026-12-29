@@ -1,5 +1,11 @@
 package com.doomsday.launcher.ui
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -36,7 +42,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -154,8 +159,34 @@ private fun SectionTitle(text: String) {
 fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val prefs = viewModel.prefs
+    val view = LocalView.current
     GlassSheet(onDismiss) {
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+            // Holding this for two seconds swaps hieroglyphs and readable letters.
+            Text(
+                "Settings",
+                color = Doom.Titanium,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown()
+                            val lifted = withTimeoutOrNull(2000L) {
+                                waitForUpOrCancellation()
+                                true
+                            }
+                            if (lifted == null) {
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                ThemeState.toggleLatin(context)
+                            }
+                        }
+                    }
+                    .padding(horizontal = 24.dp, vertical = 10.dp)
+            )
+            SectionTitle("REALM")
+            MenuRow("Switch Realm") { ThemeState.switchRealm() }
             SectionTitle("PERFORMANCE")
             Row(Modifier.padding(horizontal = 18.dp)) {
                 PerformanceMode.entries.forEach { mode ->
@@ -187,7 +218,12 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
             MenuRow("Choose charging animation and sound") {
                 context.safeStart(Intent(context, ChargingPickerActivity::class.java))
             }
-            ToggleRow("Doomsday charging animation", prefs.charging) { prefs.updateCharging(it) }
+            ToggleRow("Moon Knight charging animation", ThemeState.chargeMode == ChargingAnimMode.MOON_KNIGHT_ONLY) {
+                ThemeState.setCharging(context, if (it) ChargingAnimMode.MOON_KNIGHT_ONLY else ChargingAnimMode.OFF)
+            }
+            ToggleRow("Doomsday charging animation", ThemeState.chargeMode == ChargingAnimMode.DOOMSDAY_ONLY) {
+                ThemeState.setCharging(context, if (it) ChargingAnimMode.DOOMSDAY_ONLY else ChargingAnimMode.OFF)
+            }
             ToggleRow("Charging sound", prefs.chargeSound) { prefs.updateChargeSound(it) }
             MenuRow("Preview it") { context.safeStart(Intent(context, ChargingActivity::class.java)) }
             MenuRow(
@@ -212,12 +248,15 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
             }
             SectionTitle("START-UP")
             ToggleRow("Intro sound", prefs.intro) { prefs.updateIntro(it) }
-            ToggleRow("Boot sequence after restart", prefs.boot) { prefs.updateBoot(it) }
-            MenuRow("Preview boot sequence") { context.safeStart(Intent(context, BootActivity::class.java)) }
+            ToggleRow("Intro after restart", prefs.boot) { prefs.updateBoot(it) }
+            MenuRow("Replay intro") { context.safeStart(Intent(context, BootActivity::class.java)) }
             SectionTitle("SYSTEM")
             MenuRow("Add or remove home apps", onClick = onEditApps)
             MenuRow("Wallpapers for home and lock screen") {
                 context.safeStart(Intent(context, WallpaperPickerActivity::class.java))
+            }
+            MenuRow("Set live wallpaper", "On Samsung choose Home and lock screens") {
+                context.openLiveWallpaperPicker()
             }
             MenuRow("Set as default home app") {
                 context.safeStart(Intent(Settings.ACTION_HOME_SETTINGS))

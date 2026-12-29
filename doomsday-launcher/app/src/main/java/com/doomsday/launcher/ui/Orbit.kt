@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
@@ -108,7 +107,12 @@ fun OrbitRing(
         content = {
             // The dark centre sphere is optional, so wallpapers show through.
             val sphere = viewModel.prefs.sphere
-            if (sphere) EclipseCore(time, stage) else Box(Modifier)
+            when {
+                // The orrery is open rings and a crescent, never a solid disc.
+                ThemeState.moon -> MoonOrrery(time, stage)
+                sphere -> EclipseCore(time, stage)
+                else -> Box(Modifier)
+            }
             apps.forEach { app ->
                 key(app.key) {
                     AppTile(
@@ -127,7 +131,7 @@ fun OrbitRing(
                     .size(width = 130.dp, height = 56.dp)
                     .drawWithCache {
                         val glow = Brush.radialGradient(
-                            listOf(Color(0x9000E676), Color.Transparent),
+                            listOf(Doom.Emerald.copy(alpha = 0.56f), Color.Transparent),
                             radius = size.width / 2f
                         )
                         onDrawBehind {
@@ -153,7 +157,7 @@ fun OrbitRing(
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val loose = Constraints(maxWidth = width, maxHeight = height)
-        val coreSize = (width * CORE * 2f).roundToInt()
+        val coreSize = (width * if (ThemeState.moon) 0.66f else CORE * 2f).roundToInt()
         val tileSize = 74.dp.roundToPx()
 
         val core = measurables[0].measure(Constraints.fixed(coreSize, coreSize))

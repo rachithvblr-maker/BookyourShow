@@ -1,5 +1,7 @@
 package com.doomsday.launcher
 
+import com.doomsday.launcher.ui.ChargingAnimMode
+import com.doomsday.launcher.ui.ThemeState
 import com.doomsday.launcher.incursion.IncursionAlarm
 import android.app.Application
 import com.doomsday.launcher.wallpaper.IncursionScene
@@ -17,8 +19,7 @@ import com.doomsday.launcher.hotspot.HotspotActivity
 class DoomsdayApp : Application() {
     private val charger = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val prefs = context.getSharedPreferences("doomsday", Context.MODE_PRIVATE)
-            if (!prefs.getBoolean("charging", true)) return
+            if (ThemeState.chargeMode == ChargingAnimMode.OFF) return
             // Android ignores this from the background unless "Display over other apps" is allowed.
             runCatching {
                 context.startActivity(
@@ -70,6 +71,7 @@ class DoomsdayApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ThemeState.load(this)
         IncursionScene.assets = applicationContext.assets
         IncursionAlarm.restore(this)
         ContextCompat.registerReceiver(

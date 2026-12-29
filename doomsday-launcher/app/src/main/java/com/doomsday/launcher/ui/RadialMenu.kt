@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -51,7 +50,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private enum class MenuAction { PIN, STYLE, INFO, HIDE }
+private enum class MenuAction { PIN, STYLE, INFO, HIDE, GLYPH }
 
 /** A curved fan of glass buttons opening around the thumb. */
 @Composable
@@ -107,10 +106,13 @@ fun RadialMenu(app: AppEntry, anchor: Offset, viewModel: LauncherViewModel, onDi
                 .width(maxWidth)
         )
 
-        MenuAction.entries.forEachIndexed { index, action ->
-            val offsets = floatArrayOf(-75f, -25f, 25f, 75f)
+        // Changing an app's glyphs only makes sense while glyphs are showing.
+        val actions = MenuAction.entries.filter { it != MenuAction.GLYPH || ThemeState.glyphs }
+        actions.forEachIndexed { index, action ->
+            val step = if (actions.size > 4) 44f else 50f
+            val offset = (index - (actions.size - 1) / 2f) * step
             // Keep left-to-right order the same whichever way the fan opens.
-            val spread = if (upward) offsets[index] else -offsets[index]
+            val spread = if (upward) offset else -offset
             val angle = Math.toRadians((base + spread).toDouble())
             val targetX = (anchor.x + cos(angle).toFloat() * reach - button / 2f).coerceIn(0f, width - button)
             val targetY = (anchor.y + sin(angle).toFloat() * reach - button / 2f).coerceIn(0f, height - button)
@@ -119,6 +121,7 @@ fun RadialMenu(app: AppEntry, anchor: Offset, viewModel: LauncherViewModel, onDi
                 MenuAction.STYLE -> "Icon Tint"
                 MenuAction.INFO -> "App Info"
                 MenuAction.HIDE -> "Hide"
+                MenuAction.GLYPH -> "Glyph"
             }
             Column(
                 Modifier
@@ -150,6 +153,7 @@ fun RadialMenu(app: AppEntry, anchor: Offset, viewModel: LauncherViewModel, onDi
                                 )
                             )
                             MenuAction.HIDE -> prefs.setHidden(app.key, true)
+                            MenuAction.GLYPH -> ThemeState.reglyph(context, app.label)
                         }
                         onDismiss()
                     },
@@ -186,6 +190,10 @@ private fun DrawScope.drawAction(action: MenuAction) {
         MenuAction.HIDE -> {
             drawOval(Doom.Titanium, Offset(w * 0.05f, w * 0.25f), Size(w * 0.9f, w * 0.5f), style = Stroke(line))
             stroke(0.15f, 0.88f, 0.85f, 0.12f, Doom.Emerald)
+        }
+        MenuAction.GLYPH -> {
+            drawArc(Doom.Titanium, 40f, 280f, false, Offset(w * 0.1f, w * 0.1f), Size(w * 0.8f, w * 0.8f), style = Stroke(line))
+            drawCircle(Doom.Emerald, w * 0.14f)
         }
     }
 }

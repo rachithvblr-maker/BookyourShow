@@ -1,5 +1,6 @@
 package com.doomsday.launcher.wallpaper
 
+import com.doomsday.launcher.ui.ThemeState
 import android.app.KeyguardManager
 import android.app.WallpaperManager
 import android.content.Context
@@ -63,8 +64,10 @@ class DoomsdayWallpaperService : WallpaperService() {
         /** The lock screen can have its own wallpaper, so check whether the phone is locked. */
         private fun pickScene() {
             if (!ready || width <= 0 || height <= 0) return
-            val store = getSharedPreferences("doomsday", Context.MODE_PRIVATE)
-            val home = store.getString("wallHome", WALL_LAUNCHER)
+            // "Launcher" means the realm's own live scene.
+            val home = homeChoice(this@DoomsdayWallpaperService).let {
+                if (it == WALL_LAUNCHER && ThemeState.moon) Wallpaper.MOON.id else it
+            }
             val lock = lockChoice(this@DoomsdayWallpaperService)
             // Newer Android can say which screen this copy of the wallpaper is for.
             val flags = if (Build.VERSION.SDK_INT >= 34) wallpaperFlags else 0

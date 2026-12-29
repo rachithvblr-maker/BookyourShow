@@ -1,5 +1,12 @@
 package com.doomsday.launcher
 
+import org.robolectric.RuntimeEnvironment
+import com.doomsday.launcher.ui.glyphTypeface
+import com.doomsday.launcher.ui.HieroglyphMapper
+import com.doomsday.launcher.ui.ThemeState
+import com.doomsday.launcher.wallpaper.MoonScene
+import com.doomsday.launcher.charging.MoonCharge
+import com.doomsday.launcher.boot.IntroView
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -94,6 +101,37 @@ class PreviewTest {
             val art = ChargeArt(all[i])
             art.build(W.toFloat(), H.toFloat(), 1f)
             art.draw(canvas, 3.3f, 68)
+        }
+    }
+
+    /** The Moon realm: wallpaper, charging fill levels, intro moments and the bundled glyphs. */
+    @Test
+    fun moon() {
+        val context = RuntimeEnvironment.getApplication()
+        ThemeState.load(context)
+        val labels = listOf("wallpaper", "charge 20", "charge 85") +
+            listOf(0.1f, 0.35f, 0.6f, 0.775f, 0.85f).map { "intro $it" } + listOf("glyphs")
+        val points = listOf(0.1f, 0.35f, 0.6f, 0.775f, 0.85f)
+        sheet("moon", labels) { i, canvas ->
+            when (i) {
+                0 -> MoonScene().also { it.build(W.toFloat(), H.toFloat(), 1f) }.render(canvas, 4.8f, 1f, 68)
+                1, 2 -> MoonCharge().also { it.build(W.toFloat(), H.toFloat(), 1f) }.draw(canvas, 3.3f, if (i == 1) 20 else 85)
+                8 -> {
+                    canvas.drawColor(Color.BLACK)
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        textSize = 34f
+                        typeface = glyphTypeface(context)
+                    }
+                    listOf("Messages", "Phone", "Camera", "Browser", "Music", "Settings", "Switch Realm", "WhatsApp", "YouTube", "Play Store 45%")
+                        .forEachIndexed { row, word -> canvas.drawText(HieroglyphMapper.translate(word), 30f, 70f + row * 55f, paint) }
+                }
+                else -> {
+                    val view = IntroView(context) { points[i - 3] }
+                    view.layout(0, 0, W, H)
+                    view.draw(canvas)
+                }
+            }
         }
     }
 }
