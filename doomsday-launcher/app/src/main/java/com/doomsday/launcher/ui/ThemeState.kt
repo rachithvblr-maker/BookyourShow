@@ -18,8 +18,15 @@ object ThemeState {
     /** The readability escape hatch: keeps the Moon colours but shows Latin letters. */
     var latin by mutableStateOf(false)
         private set
-    var chargeMode by mutableStateOf(ChargingAnimMode.MOON_KNIGHT_ONLY)
+    var chargingOn by mutableStateOf(true)
         private set
+    /** The charging show always belongs to the realm in use, so the other one can never appear. */
+    val chargeMode
+        get() = when {
+            !chargingOn -> ChargingAnimMode.OFF
+            moon -> ChargingAnimMode.MOON_KNIGHT_ONLY
+            else -> ChargingAnimMode.DOOMSDAY_ONLY
+        }
     /** A realm waiting for the blade transition to reveal it. */
     var pending by mutableStateOf<ThemeMode?>(null)
     var revision by mutableIntStateOf(0)
@@ -34,9 +41,7 @@ object ThemeState {
         val store = store(context)
         mode = ThemeMode.entries.firstOrNull { it.name == store.getString("realm", null) } ?: ThemeMode.MOON_KNIGHT
         latin = store.getBoolean("latin", false)
-        chargeMode = ChargingAnimMode.entries.firstOrNull { it.name == store.getString("chargeMode", null) }
-            // Keeps an earlier "charging animation off" choice.
-            ?: if (store.getBoolean("charging", true)) ChargingAnimMode.MOON_KNIGHT_ONLY else ChargingAnimMode.OFF
+        chargingOn = store.getBoolean("charging", true) && store.getString("chargeMode", null) != "OFF"
         HieroglyphMapper.variants = store.getStringSet("glyphVariants", emptySet()).orEmpty()
             .mapNotNull { entry ->
                 val cut = entry.lastIndexOf('\t')
@@ -59,9 +64,9 @@ object ThemeState {
         store(context).edit().putBoolean("latin", latin).apply()
     }
 
-    fun setCharging(context: Context, value: ChargingAnimMode) {
-        chargeMode = value
-        store(context).edit().putString("chargeMode", value.name).apply()
+    fun setCharging(context: Context, on: Boolean) {
+        chargingOn = on
+        store(context).edit().putBoolean("charging", on).remove("chargeMode").apply()
     }
 
     /** Gives one name a different set of glyphs. */

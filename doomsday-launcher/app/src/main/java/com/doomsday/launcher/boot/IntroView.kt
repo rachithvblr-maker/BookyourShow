@@ -1,5 +1,9 @@
 package com.doomsday.launcher.boot
 
+import com.doomsday.launcher.ui.TempleArt
+import com.doomsday.launcher.ui.Egypt
+import android.graphics.Shader
+import android.graphics.LinearGradient
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -28,8 +32,8 @@ class IntroView(context: Context, private val progress: () -> Float) : View(cont
     var onDone: () -> Unit = {}
 
     private val moon = ThemeState.moon
-    private val main = if (moon) 0xFFD4AF37.toInt() else 0xFF00FF88.toInt()
-    private val pale = if (moon) 0xFFCBE4F9.toInt() else 0xFFD0D7D4.toInt()
+    private val main = if (moon) Egypt.ELECTRUM else 0xFF00FF88.toInt()
+    private val pale = if (moon) Egypt.SILVER else 0xFFD0D7D4.toInt()
     private val art = MoonArt(main, pale)
     private val density = resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -39,6 +43,16 @@ class IntroView(context: Context, private val progress: () -> Float) : View(cont
         typeface = if (ThemeState.glyphs) glyphTypeface(context) else MoonArt.serif()
     }
     private val skip = RectF()
+    private val temple = TempleArt()
+    private val tomb = Paint()
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        tomb.shader = LinearGradient(
+            0f, 0f, 0f, h.toFloat(),
+            intArrayOf(Egypt.BASALT, Egypt.LAPIS, Egypt.BASALT), floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
     private var done = false
 
     private fun span(p: Float, from: Float, to: Float) = ((p - from) / (to - from)).coerceIn(0f, 1f)
@@ -56,7 +70,14 @@ class IntroView(context: Context, private val progress: () -> Float) : View(cont
         val appear = span(p, 0f, 0.09f)
         // The last stretch fades the whole screen away, showing home underneath.
         alpha = 1f - span(p, 0.94f, 1f)
-        canvas.drawColor(if (moon) 0xFF030305.toInt() else 0xFF010202.toInt())
+        if (moon) {
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), tomb)
+            temple.pylons(canvas, width.toFloat(), height * 0.9f, height * 0.16f, appear)
+            temple.columns(canvas, width.toFloat(), height * 0.24f, height * 0.74f, density, 0.3f * appear)
+            temple.stone(canvas, width.toFloat(), height.toFloat())
+        } else {
+            canvas.drawColor(0xFF010202.toInt())
+        }
 
         val cx = width / 2f
         val cy = height * 0.45f
@@ -66,6 +87,10 @@ class IntroView(context: Context, private val progress: () -> Float) : View(cont
         val spin = t + 9f * span(p, 0.44f, FIRST_HIT) * span(p, 0.44f, FIRST_HIT)
 
         art.disk(canvas, cx, cy, radius, spin, ignite, appear)
+        if (moon) {
+            temple.lotusRing(canvas, cx, cy, radius * 1.03f, 36, density, ignite)
+            temple.glyph(canvas, Egypt.WEDJAT, cx, cy, radius * 0.9f, Egypt.ELECTRUM, 0.24f * ignite)
+        }
         art.embers(canvas, cx, cy, radius * 1.25f, spin, appear)
 
         // Crescent blades closing in on the core.
@@ -85,6 +110,15 @@ class IntroView(context: Context, private val progress: () -> Float) : View(cont
             text.alpha = (name * 255f).toInt()
             text.textSize = min(width * 0.09f, 40f * density)
             canvas.drawText(tr(if (moon) "MOON KNIGHT" else "DOOMSDAY"), cx, height * 0.74f, text)
+        }
+
+        // The blessing is written in its royal ring and stays lit to the end.
+        val blessing = span(p, 0.22f, 0.4f)
+        if (moon && blessing > 0f) {
+            val y = height * 0.18f
+            val half = width * 0.3f
+            temple.cartouche(canvas, cx - half, y - 34f * density, cx + half, y + 34f * density, density, blessing)
+            temple.glyph(canvas, Egypt.BLESSING, cx, y, 34f * density, Egypt.IVORY, blessing)
         }
 
         for (hit in floatArrayOf(FIRST_HIT, SECOND_HIT)) {

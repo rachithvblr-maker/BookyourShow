@@ -22,6 +22,9 @@ val GlyphFont = FontFamily(Font(R.font.noto_sans_egyptian_hieroglyphs))
 
 private var typeface: Typeface? = null
 
+/** The loaded glyph font for canvas code that has no context. */
+fun canvasFace(): Typeface = typeface ?: Typeface.DEFAULT
+
 /** For canvas drawing. Falls back to the phone's own fonts if the bundled one fails to load. */
 fun glyphTypeface(context: Context): Typeface =
     typeface ?: (runCatching { ResourcesCompat.getFont(context, R.font.noto_sans_egyptian_hieroglyphs) }

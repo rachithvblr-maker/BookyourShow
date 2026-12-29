@@ -31,8 +31,7 @@ class ChargingActivity : Activity() {
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // The picker previews the chosen Doomsday style whatever the charging choice is.
-        val moon = !intent.getBooleanExtra("styles", false) && ChargingView.moonChosen()
+        val moon = ChargingView.moonChosen()
         val view = ChargingView(this, moon)
         view.setOnClickListener { finish() }
         setContentView(view)

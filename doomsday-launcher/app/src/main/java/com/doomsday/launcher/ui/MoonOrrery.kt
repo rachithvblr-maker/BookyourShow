@@ -1,5 +1,6 @@
 package com.doomsday.launcher.ui
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
@@ -27,7 +28,9 @@ fun MoonOrrery(time: FloatState, stage: Stage) {
             }
             .drawWithCache {
                 val art = MoonArt()
-                val radius = size.minDimension / 2f * 0.96f
+                val temple = TempleArt()
+                val unit = 1.dp.toPx()
+                val radius = size.minDimension / 2f * 0.9f
                 onDrawBehind {
                     val t = time.floatValue
                     val x = center.x
@@ -35,8 +38,12 @@ fun MoonOrrery(time: FloatState, stage: Stage) {
                     drawIntoCanvas {
                         val canvas = it.nativeCanvas
                         art.disk(canvas, x, y, radius, t)
+                        temple.lotusRing(canvas, x, y, radius * 1.02f, 36, unit)
+                        // The eye watches from behind the moon; the scarab marks the top.
+                        temple.glyph(canvas, Egypt.WEDJAT, x, y + radius * 0.02f, radius * 0.9f, Egypt.ELECTRUM, 0.2f)
                         art.crescent(canvas, x, y, radius * 0.34f, sin(t * 0.4f) * 9f - 12f)
                         art.embers(canvas, x, y, radius, t)
+                        temple.glyph(canvas, Egypt.SCARAB, x, y - radius * 1.02f, radius * 0.24f, Egypt.FAIENCE)
                     }
                 }
             }

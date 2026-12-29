@@ -1,5 +1,6 @@
 package com.doomsday.launcher
 
+import com.doomsday.launcher.ui.HieroglyphTimeFormatter
 import com.doomsday.launcher.ui.ThemeMode
 import java.util.concurrent.TimeUnit
 import org.robolectric.shadows.ShadowLooper
@@ -127,8 +128,10 @@ class PreviewTest {
                         textSize = 34f
                         typeface = glyphTypeface(context)
                     }
-                    listOf("Messages", "Phone", "Camera", "Browser", "Music", "Settings", "Switch Realm", "WhatsApp", "YouTube", "Play Store 45%")
-                        .forEachIndexed { row, word -> canvas.drawText(HieroglyphMapper.translate(word), 30f, 70f + row * 55f, paint) }
+                    listOf("Messages", "Phone", "Camera", "Browser", "Music", "Settings", "Switch Realm", "WhatsApp", "YouTube", "Play Store 45%",
+                        HieroglyphTimeFormatter.time(10, 6), HieroglyphTimeFormatter.time(23, 59),
+                        HieroglyphTimeFormatter.date(29, 12))
+                        .forEachIndexed { row, word -> canvas.drawText(HieroglyphMapper.translate(word), 30f, 50f + row * 48f, paint) }
                 }
                 else -> {
                     val view = IntroView(context) { points[i - 3] }

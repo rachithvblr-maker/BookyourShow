@@ -215,15 +215,16 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
                 context.safeStart(Intent(context, IncursionActivity::class.java))
             }
             SectionTitle("CHARGING")
-            MenuRow("Choose charging animation and sound") {
-                context.safeStart(Intent(context, ChargingPickerActivity::class.java))
+            // The animation styles belong to the Doomsday realm only.
+            if (!ThemeState.moon) {
+                MenuRow("Choose charging animation and sound") {
+                    context.safeStart(Intent(context, ChargingPickerActivity::class.java))
+                }
             }
-            ToggleRow("Moon Knight charging animation", ThemeState.chargeMode == ChargingAnimMode.MOON_KNIGHT_ONLY) {
-                ThemeState.setCharging(context, if (it) ChargingAnimMode.MOON_KNIGHT_ONLY else ChargingAnimMode.OFF)
-            }
-            ToggleRow("Doomsday charging animation", ThemeState.chargeMode == ChargingAnimMode.DOOMSDAY_ONLY) {
-                ThemeState.setCharging(context, if (it) ChargingAnimMode.DOOMSDAY_ONLY else ChargingAnimMode.OFF)
-            }
+            ToggleRow(
+                if (ThemeState.moon) "Egyptian charging animation" else "Doomsday charging animation",
+                ThemeState.chargingOn
+            ) { ThemeState.setCharging(context, it) }
             ToggleRow("Charging sound", prefs.chargeSound) { prefs.updateChargeSound(it) }
             MenuRow("Preview it") { context.safeStart(Intent(context, ChargingActivity::class.java)) }
             MenuRow(

@@ -1,5 +1,6 @@
 package com.doomsday.launcher
 
+import com.doomsday.launcher.ui.glyphTypeface
 import com.doomsday.launcher.ui.ChargingAnimMode
 import com.doomsday.launcher.ui.ThemeState
 import com.doomsday.launcher.incursion.IncursionAlarm
@@ -72,6 +73,7 @@ class DoomsdayApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ThemeState.load(this)
+        glyphTypeface(this)
         IncursionScene.assets = applicationContext.assets
         IncursionAlarm.restore(this)
         ContextCompat.registerReceiver(

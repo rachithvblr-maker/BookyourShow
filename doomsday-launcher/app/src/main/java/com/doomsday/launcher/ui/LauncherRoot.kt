@@ -305,6 +305,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
             } else {
                 SceneBackground(prefs.wallHome, time)
             }
+            if (ThemeState.moon) MoonTemple()
             RippleCanvas(ripples)
             HomeContent(viewModel, orbit, time, ::openApp, ::openMenu)
         }

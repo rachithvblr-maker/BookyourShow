@@ -3,7 +3,6 @@ package com.doomsday.launcher.charging
 import com.doomsday.launcher.ui.tr
 import com.doomsday.launcher.ui.glyphTypeface
 import com.doomsday.launcher.ui.ThemeState
-import com.doomsday.launcher.ui.ChargingAnimMode
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -367,12 +366,8 @@ class ChargingView(context: Context, private val moon: Boolean = moonChosen()) :
     }
 
     companion object {
-        /** The charging choice decides the show; "off" previews follow the realm. */
-        fun moonChosen() = when (ThemeState.chargeMode) {
-            ChargingAnimMode.MOON_KNIGHT_ONLY -> true
-            ChargingAnimMode.DOOMSDAY_ONLY -> false
-            ChargingAnimMode.OFF -> ThemeState.moon
-        }
+        /** Only the realm in use decides which show appears. */
+        fun moonChosen() = ThemeState.moon
     }
 
     override fun onVisibilityAggregated(isVisible: Boolean) {

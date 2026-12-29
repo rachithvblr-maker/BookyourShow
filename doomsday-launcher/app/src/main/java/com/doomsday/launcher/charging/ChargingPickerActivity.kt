@@ -1,7 +1,5 @@
 package com.doomsday.launcher.charging
 
-import com.doomsday.launcher.ui.ThemeState
-import com.doomsday.launcher.ui.ChargingAnimMode
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -98,8 +96,6 @@ class ChargingPickerActivity : ComponentActivity() {
                         Modifier.clickable {
                             chosen = style
                             store.edit().putString("chargeStyle", style.id).apply()
-                            // Picking a style means wanting to see it when plugged in.
-                            ThemeState.setCharging(this@ChargingPickerActivity, ChargingAnimMode.DOOMSDAY_ONLY)
                         },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -134,7 +130,7 @@ class ChargingPickerActivity : ComponentActivity() {
                     .background(Emerald.copy(alpha = 0.18f))
                     .clickable {
                         startActivity(
-                            Intent(this@ChargingPickerActivity, ChargingActivity::class.java).putExtra("styles", true)
+                            Intent(this@ChargingPickerActivity, ChargingActivity::class.java)
                         )
                     }
                     .padding(vertical = 13.dp),

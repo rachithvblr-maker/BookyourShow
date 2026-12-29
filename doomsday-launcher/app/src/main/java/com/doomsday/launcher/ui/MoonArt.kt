@@ -16,7 +16,11 @@ private const val EMBERS = 56
  * The golden sky-disk, silver crescent and drifting sand shared by the home core, live wallpaper,
  * charging show and intro. Everything is allocated once.
  */
-class MoonArt(private val gold: Int = 0xFFD4AF37.toInt(), private val silver: Int = 0xFFCBE4F9.toInt()) {
+class MoonArt(
+    private val gold: Int = Egypt.ELECTRUM,
+    private val silver: Int = Egypt.SILVER,
+    private val accent: Int = Egypt.TURQUOISE
+) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -64,8 +68,8 @@ class MoonArt(private val gold: Int = 0xFFD4AF37.toInt(), private val silver: In
             canvas.drawArc(box, -90f, 360f * ignite, false, line)
         }
         ring(1f, 0.014f, gold, 0.9f)
-        ring(0.92f, 0.005f, gold, 0.6f)
-        ring(0.48f, 0.007f, silver, 0.55f)
+        ring(0.92f, 0.009f, accent, 0.9f)
+        ring(0.48f, 0.009f, accent, 0.6f)
 
         line.color = gold
         for (i in 0 until (72 * ignite).toInt()) {

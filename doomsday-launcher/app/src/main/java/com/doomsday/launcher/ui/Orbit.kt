@@ -1,5 +1,7 @@
 package com.doomsday.launcher.ui
 
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -151,7 +153,7 @@ fun OrbitRing(
             )
             OrbitTrack(time, near = false)
             OrbitTrack(time, near = true)
-            Reticle(time)
+            if (ThemeState.moon) PodCartouche() else Reticle(time)
         }
     ) { measurables, constraints ->
         val width = constraints.maxWidth
@@ -239,6 +241,28 @@ private fun OrbitTrack(time: FloatState, near: Boolean) {
                             alpha = fade * strength
                         )
                     }
+                }
+            }
+        }
+    )
+}
+
+/** A standing cartouche around the front app. */
+@Composable
+private fun PodCartouche() {
+    Box(
+        Modifier.drawWithCache {
+            val art = TempleArt()
+            val unit = 1.dp.toPx()
+            onDrawBehind {
+                drawIntoCanvas {
+                    val canvas = it.nativeCanvas
+                    // Drawn on its side and turned, so the carnelian ties sit at top and bottom.
+                    canvas.save()
+                    canvas.rotate(90f, size.width / 2f, size.height / 2f)
+                    val half = size.width / 2f
+                    art.cartouche(canvas, half - 46 * unit, half - 42 * unit, half + 46 * unit, half + 42 * unit, unit)
+                    canvas.restore()
                 }
             }
         }

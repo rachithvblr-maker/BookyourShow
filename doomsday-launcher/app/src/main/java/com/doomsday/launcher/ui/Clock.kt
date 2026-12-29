@@ -1,5 +1,8 @@
 package com.doomsday.launcher.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Arrangement
+import java.util.Calendar
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -97,6 +100,17 @@ fun DoomClock(time: FloatState, modifier: Modifier = Modifier) {
     val digits = SimpleDateFormat(if (is24) "HHmm" else "hhmm", Locale.US).format(Date(now))
     val date = SimpleDateFormat("MMM dd '//' yyyy", Locale.US).format(Date(now)).uppercase(Locale.US)
 
+    if (ThemeState.glyphs) {
+        val calendar = Calendar.getInstance().apply { timeInMillis = now }
+        CartoucheClock(
+            HieroglyphTimeFormatter.time(digits.take(2).toInt(), digits.drop(2).toInt()),
+            HieroglyphTimeFormatter.date(calendar[Calendar.DAY_OF_MONTH], calendar[Calendar.MONTH] + 1),
+            digits.take(2) + ":" + digits.drop(2) + ", " + date,
+            modifier
+        )
+        return
+    }
+
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         run {
             Spacer(
@@ -164,5 +178,33 @@ fun DoomClock(time: FloatState, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(8.dp))
         Text(date, color = Doom.Titanium, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** The Moon realm's time and date, written in numerals inside a royal name ring. */
+@Composable
+private fun CartoucheClock(time: String, date: String, spoken: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .size(width = 236.dp, height = 104.dp)
+            .semantics(mergeDescendants = true) { contentDescription = spoken }
+            .drawWithCache {
+                val art = TempleArt()
+                val unit = 1.dp.toPx()
+                onDrawBehind {
+                    drawIntoCanvas {
+                        art.cartouche(it.nativeCanvas, 8 * unit, 3 * unit, size.width - 8 * unit, size.height - 3 * unit, unit)
+                    }
+                }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        androidx.compose.material3.Text(
+            time, color = Color(Egypt.IVORY), fontSize = 34.sp, lineHeight = 44.sp, fontFamily = GlyphFont, maxLines = 1
+        )
+        androidx.compose.material3.Text(
+            date, color = Color(Egypt.FAIENCE), fontSize = 15.sp, lineHeight = 22.sp, fontFamily = GlyphFont, maxLines = 1
+        )
     }
 }
