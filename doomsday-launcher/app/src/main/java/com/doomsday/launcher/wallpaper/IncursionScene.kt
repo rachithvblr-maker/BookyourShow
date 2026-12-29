@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
@@ -15,6 +14,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import com.doomsday.launcher.incursion.IncursionClock
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import kotlin.math.PI
 import kotlin.math.abs
@@ -112,7 +112,7 @@ private fun argb(a: Float, r: Float, g: Float, b: Float) = Color.argb(
 )
 
 /** The satellite pictures of Earth, decoded once and shared by every scene. */
-internal class EarthMaps(val day: Bitmap, val night: Bitmap, val clouds: Bitmap, val cracks: Bitmap)
+internal class EarthMaps(val night: Bitmap, val clouds: Bitmap, val shadows: Bitmap, val cracks: Bitmap)
 
 /** Glowing fracture lines, used where the crust is breaking. */
 private fun cracks(width: Int): Bitmap {
@@ -135,14 +135,31 @@ private fun cracks(width: Int): Bitmap {
     return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
 }
 
-/** A plain in-memory copy of a decoded picture, in the one form every canvas can wrap on a mesh. */
-private fun plainCopy(source: Bitmap): Bitmap {
+/**
+ * A copy of a picture with its colours mixed by [m] (rows of red, green, blue and an added amount).
+ * The mixing is baked in because colour filters do not draw reliably on a mesh.
+ */
+private fun recoloured(source: Bitmap, m: FloatArray): Bitmap {
     val pixels = IntArray(source.width * source.height)
     source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
-    val copy = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-    copy.setPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
-    source.recycle()
-    return copy
+    for (i in pixels.indices) {
+        val r = (pixels[i] shr 16) and 0xFF
+        val g = (pixels[i] shr 8) and 0xFF
+        val b = pixels[i] and 0xFF
+        val red = (m[0] * r + m[1] * g + m[2] * b + m[3]).toInt().coerceIn(0, 255)
+        val green = (m[4] * r + m[5] * g + m[6] * b + m[7]).toInt().coerceIn(0, 255)
+        val blue = (m[8] * r + m[9] * g + m[10] * b + m[11]).toInt().coerceIn(0, 255)
+        pixels[i] = (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
+    }
+    return Bitmap.createBitmap(pixels, source.width, source.height, Bitmap.Config.ARGB_8888)
+}
+
+/** The same cloud shapes in black, for the shadow they cast on the ground. */
+private fun shade(cloud: Bitmap): Bitmap {
+    val pixels = IntArray(cloud.width * cloud.height)
+    cloud.getPixels(pixels, 0, cloud.width, 0, 0, cloud.width, cloud.height)
+    for (i in pixels.indices) pixels[i] = ((pixels[i] ushr 24) * 9 / 20) shl 24
+    return Bitmap.createBitmap(pixels, cloud.width, cloud.height, Bitmap.Config.ARGB_8888)
 }
 
 /** Cloud cover arrives as grey levels; turn brightness into transparency. */
@@ -397,8 +414,9 @@ internal class IncursionScene(
         r2 = w * 0.27f
         snapshots.fill(null)
         // Decoding the pictures takes a moment, so keep it off the screen's thread.
-        if (maps == null) {
-            if (background) thread(priority = Thread.NORM_PRIORITY - 1) { load() } else load()
+        val job = { load(worlds.name, surface(0), surface(1)) }
+        if (maps == null || skins["${worlds.name}-1"] == null) {
+            if (background) thread(priority = Thread.NORM_PRIORITY - 1) { job() } else job()
         }
     }
 
@@ -421,18 +439,17 @@ internal class IncursionScene(
         canvas.restore()
     }
 
-    /** A paint that wraps one map round the sphere. Colour changes make the other universes. */
-    private fun brush(name: String, map: Bitmap, matrix: FloatArray?, glowing: Boolean = false): Paint =
+    /** A paint that wraps one map round the sphere. */
+    private fun brush(name: String, map: Bitmap, glowing: Boolean = false): Paint =
         brushes.getOrPut(name) {
             Paint(Paint.FILTER_BITMAP_FLAG).apply {
                 shader = BitmapShader(map, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP)
-                if (matrix != null) colorFilter = ColorMatrixColorFilter(matrix)
                 if (glowing) xfermode = add
             }
         }
 
     private fun tone(rr: Float, rg: Float, rb: Float, gr: Float, gg: Float, gb: Float, br: Float, bg: Float, bb: Float) =
-        floatArrayOf(rr, rg, rb, 0f, 0f, gr, gg, gb, 0f, 0f, br, bg, bb, 0f, 0f, 0f, 0f, 0f, 1f, 0f)
+        floatArrayOf(rr, rg, rb, 0f, gr, gg, gb, 0f, br, bg, bb, 0f)
 
     /** The first world of the classic pair is our own Earth, untouched. */
     private fun surface(which: Int): FloatArray = when (worlds) {
@@ -464,31 +481,24 @@ internal class IncursionScene(
         canvas.save()
         canvas.translate(x, y)
         canvas.scale(r, r)
-        if (earth == null) {
+        val day = skins["${worlds.name}-$which"]
+        if (earth == null || day == null) {
             plain.color = if (which == 0) worlds.sea else worlds.sea2
             canvas.drawCircle(0f, 0f, 1f, plain)
         } else {
             val mirror = which == 1
             val turn = (now * (if (which == 0) 0.006f else 0.0045f) + if (which == 0) 0.12f else 0.55f) % 1f
             val cloudTurn = (turn + now * 0.0016f + which * 0.3f) % 1f
-            val day = earth.day
-            mesh(canvas, globe.map(day.width, day.height, turn, mirror), globe.sunlit, brush("day$which", day, surface(which)))
+            mesh(canvas, globe.map(day.width, day.height, turn, mirror), globe.sunlit, brush("day$which", day))
             val cloud = earth.clouds
-            val cover = globe.map(cloud.width, cloud.height, cloudTurn, mirror)
+            val shadow = earth.shadows
             canvas.save()
             canvas.translate(-SUN_X * 0.012f, -SUN_Y * 0.012f)
-            mesh(canvas, cover, globe.sunlit, brush("shadow", cloud, tone(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f).also { it[18] = 0.45f }))
+            mesh(canvas, globe.map(shadow.width, shadow.height, cloudTurn, mirror), globe.sunlit, brush("shadow", shadow))
             canvas.restore()
-            mesh(canvas, cover, globe.sunlit, brush("cloud", cloud, null))
+            mesh(canvas, globe.map(cloud.width, cloud.height, cloudTurn, mirror), globe.sunlit, brush("cloud", cloud))
             val night = earth.night
-            mesh(
-                canvas, globe.map(night.width, night.height, turn, mirror), globe.cityNight,
-                brush(
-                    "night", night,
-                    floatArrayOf(2.6f, 0f, -1.3f, 0f, -6f, 0f, 2.2f, -1.2f, 0f, -6f, 0.5f, 0f, 0f, 0f, -6f, 0f, 0f, 0f, 1f, 0f),
-                    glowing = true
-                )
-            )
+            mesh(canvas, globe.map(night.width, night.height, turn, mirror), globe.cityNight, brush("night", night, true))
         }
         plain.color = Color.WHITE
         mesh(canvas, null, hazes[which] ?: globe.air(air).also { hazes[which] = it }, plain)
@@ -505,7 +515,7 @@ internal class IncursionScene(
         canvas.translate(x, y)
         canvas.scale(r, r)
         val lava = earth.cracks
-        mesh(canvas, globe.map(lava.width, lava.height, 0.2f + which * 0.4f, false), globe.heat, brush("lava", lava, null, true))
+        mesh(canvas, globe.map(lava.width, lava.height, 0.2f + which * 0.4f, false), globe.heat, brush("lava", lava, true))
         canvas.restore()
     }
 
@@ -623,7 +633,7 @@ internal class IncursionScene(
         val half = size / 2f
         canvas.clipPath(Path().apply { addCircle(half, half, half, Path.Direction.CW) })
         planet(canvas, which, half, half, half)
-        if (maps != null) snapshots[which] = image
+        if (maps != null && skins["${worlds.name}-$which"] != null) snapshots[which] = image
         return image
     }
 
@@ -814,14 +824,32 @@ internal class IncursionScene(
         @Volatile var assets: AssetManager? = null
         @Volatile private var maps: EarthMaps? = null
 
+        /** Earth in the colours of each universe asked for so far. */
+        private val skins = ConcurrentHashMap<String, Bitmap>()
+
         @Synchronized
-        private fun load() {
-            if (maps != null) return
+        private fun load(name: String, first: FloatArray, second: FloatArray) {
             val source = assets ?: return
-            fun read(name: String) = source.open("earth/$name.jpg").use { BitmapFactory.decodeStream(it) }
-            maps = runCatching {
-                EarthMaps(plainCopy(read("day")), plainCopy(read("night")), veil(read("clouds")), cracks(768))
-            }.getOrNull()
+            fun read(file: String) = source.open("earth/$file.jpg").use { BitmapFactory.decodeStream(it) }
+            runCatching {
+                if (maps == null) {
+                    // Keep only the warm lights of the night picture.
+                    val lights = floatArrayOf(2.6f, 0f, -1.3f, -6f, 0f, 2.2f, -1.2f, -6f, 0.5f, 0f, 0f, -6f)
+                    val dark = Bitmap.createScaledBitmap(read("night"), 1024, 512, true)
+                    val cloud = veil(read("clouds"))
+                    maps = EarthMaps(
+                        recoloured(dark, lights), cloud,
+                        shade(Bitmap.createScaledBitmap(cloud, 1024, 512, true)), cracks(768)
+                    )
+                }
+                if (skins["$name-1"] == null) {
+                    // Only one pair of universes is on show at a time; let the others go.
+                    if (skins.size >= 4) skins.clear()
+                    val day = read("day")
+                    skins["$name-0"] = recoloured(day, first)
+                    skins["$name-1"] = recoloured(day, second)
+                }
+            }
         }
     }
 }
