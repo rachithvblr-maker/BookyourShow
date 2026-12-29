@@ -1,5 +1,9 @@
 package com.doomsday.launcher
 
+import com.doomsday.launcher.ui.ThemeMode
+import java.util.concurrent.TimeUnit
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import com.doomsday.launcher.ui.glyphTypeface
 import com.doomsday.launcher.ui.HieroglyphMapper
@@ -133,5 +137,25 @@ class PreviewTest {
                 }
             }
         }
+    }
+
+    /** Starts the real home screen in both realms, so a crash on launch shows up here. */
+    @Test(timeout = 180_000)
+    @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
+    fun home() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("doomsday", 0).edit().putBoolean("boot", false).commit()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val shots = ThemeMode.entries.map { realm ->
+            ThemeState.commit(activity, realm)
+            repeat(60) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS) }
+            val view = activity.window.decorView
+            Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        }
+        val out = Bitmap.createBitmap(shots.sumOf { it.width }, shots[0].height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        shots.forEachIndexed { i, shot -> canvas.drawBitmap(shot, (i * shots[0].width).toFloat(), 0f, null) }
+        val folder = File("build/previews").apply { mkdirs() }
+        File(folder, "home.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

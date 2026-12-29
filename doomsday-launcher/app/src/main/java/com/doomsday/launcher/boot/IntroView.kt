@@ -71,10 +71,11 @@ class IntroView(context: Context, private val progress: () -> Float) : View(cont
         // Crescent blades closing in on the core.
         val sweep = span(p, 0.44f, 0.73f)
         if (sweep > 0f) {
-            val away = (1f - sweep * sweep) * width * 0.95f
+            // They come to rest either side of the core crescent.
+            val away = (1f - sweep * sweep) * width * 0.6f + radius * 0.66f
             val turn = (1f - sweep) * 540f
-            art.crescent(canvas, cx - away - radius * 0.1f * sweep, cy, radius * 0.2f, turn)
-            art.crescent(canvas, cx + away + radius * 0.1f * sweep, cy, radius * 0.2f, turn + 180f)
+            art.crescent(canvas, cx - away, cy, radius * 0.2f, turn)
+            art.crescent(canvas, cx + away, cy, radius * 0.2f, turn + 180f)
         }
         art.crescent(canvas, cx, cy, radius * 0.34f, -12f, ignite)
 
