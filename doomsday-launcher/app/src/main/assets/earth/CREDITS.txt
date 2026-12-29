@@ -1,0 +1,2 @@
+Earth imagery: NASA (Blue Marble, night lights, cloud cover),
+as distributed with three-globe (https://github.com/vasturiano/three-globe).

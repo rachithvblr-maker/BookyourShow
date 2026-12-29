@@ -1,31 +1,37 @@
 package com.doomsday.launcher.wallpaper
 
+import android.content.res.AssetManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.concurrent.thread
-import kotlin.math.max
 import com.doomsday.launcher.incursion.IncursionClock
+import kotlin.concurrent.thread
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
 private const val TAU = (2.0 * PI).toFloat()
-
+private const val HALF_PI = (PI / 2.0).toFloat()
 /** Colours of one pair of worlds. */
 enum class Worlds(
     val sea: Int, val land: Int, val cloud: Int, val air: Int,
@@ -85,150 +91,257 @@ private fun fbm(x: Float, y: Float, z: Float): Float {
     return sum / 0.9375f
 }
 
-private fun blend(a: Int, b: Int, f: Float): Int {
-    val t = f.coerceIn(0f, 1f)
-    return Color.rgb(
-        (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
-        (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
-        (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt()
-    )
-}
-
-private const val STRIPS = 30
+private const val RINGS = 34
+private const val SECTORS = 84
 private const val SUN_X = -0.74f
 private const val SUN_Y = -0.30f
 private const val SUN_Z = 0.60f
+private const val GRID = 36
+private const val CHUNKS = 34
 /** Distance shown at the widest separation: about that of the Moon. */
 private const val FAR_KM = 384_400
 
-/** The pictures that make up one globe: ground, clouds, city lights and the fixed sunlight. */
-internal class Planet(val ground: Bitmap, val clouds: Bitmap, val lights: Bitmap, val shade: Bitmap)
+private fun ramp(value: Float, from: Float, to: Float): Float {
+    val x = ((value - from) / (to - from)).coerceIn(0f, 1f)
+    return x * x * (3f - 2f * x)
+}
 
-/** A surface unwrapped so it can turn, repeated once so any window of it can be drawn. */
-private fun unwrapped(size: Int, pixel: (Float, Float, Float) -> Int): Bitmap {
-    val around = size * 2
-    val pixels = IntArray(around * 2 * size)
-    for (py in 0 until size) {
-        val y = (py + 0.5f) / size * 2f - 1f
-        val ring = sqrt(1f - y * y)
-        for (px in 0 until around) {
-            val lon = px * TAU / around
-            val tone = pixel(cos(lon) * ring, y, sin(lon) * ring)
-            pixels[py * around * 2 + px] = tone
-            pixels[py * around * 2 + px + around] = tone
+private fun argb(a: Float, r: Float, g: Float, b: Float) = Color.argb(
+    (a * 255f).toInt().coerceIn(0, 255), (r * 255f).toInt().coerceIn(0, 255),
+    (g * 255f).toInt().coerceIn(0, 255), (b * 255f).toInt().coerceIn(0, 255)
+)
+
+/** The satellite pictures of Earth, decoded once and shared by every scene. */
+internal class EarthMaps(val day: Bitmap, val night: Bitmap, val clouds: Bitmap, val cracks: Bitmap)
+
+/** Glowing fracture lines, used where the crust is breaking. */
+private fun cracks(width: Int): Bitmap {
+    val height = width / 2
+    val pixels = IntArray(width * height)
+    for (py in 0 until height) {
+        val lat = HALF_PI - (py + 0.5f) / height * PI.toFloat()
+        val y = sin(lat)
+        val ring = cos(lat)
+        for (px in 0 until width) {
+            val lon = px * TAU / width
+            val x = cos(lon) * ring
+            val z = sin(lon) * ring
+            val wide = abs(fbm(x * 3.1f + 7f, y * 3.1f, z * 3.1f) - 0.5f)
+            val fine = abs(fbm(x * 8f, y * 8f + 3f, z * 8f) - 0.5f)
+            val glow = max((1f - wide * 22f).coerceIn(0f, 1f), (1f - fine * 26f).coerceIn(0f, 1f) * 0.7f)
+            pixels[py * width + px] = argb(1f, glow, glow * glow * 0.55f, glow * glow * glow * 0.2f)
         }
     }
-    return Bitmap.createBitmap(pixels, around * 2, size, Bitmap.Config.ARGB_8888)
+    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
 }
 
-/** Continents with warped coastlines, hill shading, dry belts and polar ice. */
-private fun height(x: Float, y: Float, z: Float, seed: Float): Float {
-    val warp = fbm(x * 3f + seed, y * 3f, z * 3f) - 0.5f
-    return fbm(x * 2f + seed + warp * 1.6f, y * 2f + warp, z * 2f + warp * 1.3f) +
-        (valueNoise(x * 19f, y * 19f + seed, z * 19f) - 0.5f) * 0.07f
-}
-
-private fun ground(size: Int, sea: Int, land: Int, ice: Int, seed: Float) = unwrapped(size) { x, y, z ->
-    val level = height(x, y, z, seed)
-    var tone = if (level > 0.52f) {
-        val dry = fbm(x * 4f - seed, y * 4f, z * 4f)
-        var earth = blend(land, blend(land, 0xFFB79A62.toInt(), 0.75f), (dry - 0.45f) * 5f)
-        earth = blend(earth, 0xFF3A2C22.toInt(), (level - 0.62f) * 6f)
-        // Slopes facing the sun are brighter.
-        val slope = level - height(x - 0.014f, y - 0.006f, z + 0.01f, seed)
-        blend(earth, if (slope > 0f) Color.WHITE else Color.BLACK, (kotlin.math.abs(slope) * 9f).coerceAtMost(0.45f))
-    } else {
-        // Shallow water near the coast, deep ocean further out.
-        blend(blend(sea, Color.BLACK, 0.45f), blend(sea, 0xFF5FC9D8.toInt(), 0.35f), (level - 0.38f) * 7f)
-    }
-    val cap = kotlin.math.abs(y) + (level - 0.5f) * 0.6f
-    if (cap > 0.8f) tone = blend(tone, ice, (cap - 0.8f) * 9f)
-    tone
-}
-
-private fun clouds(size: Int, tint: Int, seed: Float) = unwrapped(size) { x, y, z ->
-    val swirl = fbm(x * 2.5f - seed, y * 2.5f, z * 2.5f) - 0.5f
-    val puff = fbm(x * 3.2f + swirl * 3f, y * 7f + swirl * 2f, z * 3.2f + seed)
-    val alpha = ((puff - 0.5f) * 3.6f).coerceIn(0f, 0.92f)
-    (tint and 0x00FFFFFF) or ((alpha * 255).toInt() shl 24)
-}
-
-private fun cityLights(size: Int, seed: Float) = unwrapped(size) { x, y, z ->
-    val town = height(x, y, z, seed) > 0.53f && fbm(x * 9f, y * 9f + seed, z * 9f) > 0.6f
-    if (town && valueNoise(x * 110f, y * 110f, z * 110f) > 0.68f) 0xB4FFC878.toInt() else 0
-}
-
-/** Night side, sunset band, ocean glint and atmosphere, laid over the turning surface. */
-private fun sunlight(size: Int, air: Int): Bitmap {
-    val pixels = IntArray(size * size)
-    val half = size / 2f
-    val length = sqrt(SUN_X * SUN_X + SUN_Y * SUN_Y + SUN_Z * SUN_Z)
-    for (py in 0 until size) {
-        for (px in 0 until size) {
-            val x = (px + 0.5f - half) / half
-            val y = (py + 0.5f - half) / half
-            val square = x * x + y * y
-            if (square > 1f) continue
-            val z = sqrt(1f - square)
-            val light = (x * SUN_X + y * SUN_Y + z * SUN_Z) / length
-            val day = ((light - 0.02f) / 0.72f).coerceIn(0f, 1f)
-            val soft = day * day * (3f - 2f * day)
-            val dark = 0.97f - 0.97f * soft
-            var tone = Color.BLACK
-            var alpha = dark
-            // Reddened light along the line between day and night.
-            val dusk = (1f - kotlin.math.abs(light - 0.08f) * 6f).coerceIn(0f, 1f) * 0.07f
-            if (dusk > 0f) {
-                tone = blend(tone, 0xFFFF6A2A.toInt(), dusk / (alpha + dusk))
-                alpha += dusk * (1f - alpha)
-            }
-            val rim = ((1f - z).pow(2.4f) * (0.12f + soft)).coerceIn(0f, 0.95f)
-            tone = blend(tone, air, rim / (alpha + rim + 0.001f))
-            alpha += rim * (1f - alpha)
-            val hx = SUN_X / length
-            val hy = SUN_Y / length
-            val hz = SUN_Z / length + 1f
-            val glint = ((x * hx + y * hy + z * hz) / sqrt(hx * hx + hy * hy + hz * hz)).coerceAtLeast(0f).pow(40f) * 0.3f
-            if (glint > 0.01f) {
-                tone = blend(tone, Color.WHITE, glint / (alpha + glint))
-                alpha += glint * (1f - alpha)
-            }
-            val edge = ((1f - sqrt(square)) * half * 0.8f).coerceIn(0f, 1f)
-            pixels[py * size + px] = (tone and 0x00FFFFFF) or ((alpha * edge * 255).toInt() shl 24)
-        }
-    }
-    return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+/** Cloud cover arrives as grey levels; turn brightness into transparency. */
+private fun veil(grey: Bitmap): Bitmap {
+    val pixels = IntArray(grey.width * grey.height)
+    grey.getPixels(pixels, 0, grey.width, 0, 0, grey.width, grey.height)
+    for (i in pixels.indices) pixels[i] = ((pixels[i] and 0xFF) shl 24) or 0x00FFFFFF
+    return Bitmap.createBitmap(pixels, grey.width, grey.height, Bitmap.Config.ARGB_8888)
 }
 
 /**
- * Two worlds that close in on each other along a straight line and break apart at the set time.
- * [override] lets the alert screen and previews use their own moment, over [overrideSpan] seconds.
+ * The visible half of a globe as a fine mesh. Every point knows which place on the map it shows,
+ * so the surface is a true sphere, and turning it is just sliding the map underneath.
+ */
+private class Sphere {
+    private val count = SECTORS * (RINGS * 2 - 1) * 3
+    /** Positions on a circle of radius one. */
+    val points = FloatArray(count * 2)
+    private val depth = FloatArray(count)
+    private val lon = FloatArray(count)
+    private val lat = FloatArray(count)
+    private val texture = FloatArray(count * 2)
+    val sunlit = IntArray(count * 2)
+    val cityNight = IntArray(count * 2)
+    val heat = IntArray(count * 2)
+
+    init {
+        var n = 0
+        fun add(ring: Int, sector: Int) {
+            val radius = sin(ring.toFloat() / RINGS * HALF_PI)
+            val angle = sector * TAU / SECTORS
+            val x = cos(angle) * radius
+            val y = sin(angle) * radius
+            val z = sqrt(max(0f, 1f - radius * radius))
+            points[n * 2] = x
+            points[n * 2 + 1] = y
+            depth[n] = z
+            // Lean the axis towards the viewer and to one side.
+            val tilt = 0.41f
+            val roll = -0.28f
+            val rx = x * cos(roll) - y * sin(roll)
+            val ry = x * sin(roll) + y * cos(roll)
+            val up = -ry * cos(tilt) + z * sin(tilt)
+            val front = ry * sin(tilt) + z * cos(tilt)
+            lat[n] = asin(up.coerceIn(-1f, 1f))
+            lon[n] = atan2(rx, front)
+            n++
+        }
+        for (ring in 0 until RINGS) {
+            for (s in 0 until SECTORS) {
+                if (ring > 0) {
+                    add(ring, s); add(ring + 1, s); add(ring, s + 1)
+                }
+                add(ring, s + 1); add(ring + 1, s); add(ring + 1, s + 1)
+            }
+        }
+        // Triangles that cross the edge of the map must not stretch back across it.
+        for (t in 0 until count / 3) {
+            val first = lon[t * 3]
+            for (k in 1..2) {
+                val i = t * 3 + k
+                while (lon[i] - first > PI) lon[i] -= TAU
+                while (first - lon[i] > PI) lon[i] += TAU
+            }
+        }
+        val length = sqrt(SUN_X * SUN_X + SUN_Y * SUN_Y + SUN_Z * SUN_Z)
+        for (i in 0 until count) {
+            val light = (points[i * 2] * SUN_X + points[i * 2 + 1] * SUN_Y + depth[i] * SUN_Z) / length
+            val day = ramp(light, -0.1f, 0.65f)
+            // Sunlight reddens as it skims along the line between day and night.
+            val high = ramp(light, 0f, 0.4f)
+            sunlit[i] = argb(
+                1f, 0.012f + day, 0.016f + day * (0.7f + 0.3f * high), 0.03f + day * (0.52f + 0.48f * high)
+            )
+            val dark = 1f - ramp(light, -0.12f, 0.12f)
+            cityNight[i] = argb(1f, dark, dark, dark)
+        }
+    }
+
+    fun air(tint: Int): IntArray {
+        val haze = IntArray(count * 2)
+        val length = sqrt(SUN_X * SUN_X + SUN_Y * SUN_Y + SUN_Z * SUN_Z)
+        for (i in 0 until count) {
+            val light = (points[i * 2] * SUN_X + points[i * 2 + 1] * SUN_Y + depth[i] * SUN_Z) / length
+            val rim = (1f - depth[i]).pow(2.2f) * (0.04f + 0.96f * ramp(light, -0.25f, 0.55f))
+            haze[i] = (tint and 0x00FFFFFF) or ((rim.coerceIn(0f, 0.95f) * 255).toInt() shl 24)
+        }
+        return haze
+    }
+
+    /** Lights the fractures within [reach] radians of the point of impact. */
+    fun burn(hx: Float, hy: Float, hz: Float, reach: Float, strength: Float) {
+        for (i in 0 until count) {
+            val near = points[i * 2] * hx + points[i * 2 + 1] * hy + depth[i] * hz
+            // A cheap stand-in for the angle from the impact point.
+            val angle = (1f - near) * 1.3f + (1f - near.coerceAtLeast(0f)) * 0.3f
+            val v = ((reach - angle) * 2.2f).coerceIn(0f, 1f) * strength
+            heat[i] = argb(1f, v, v, v)
+        }
+    }
+
+    /** Where on a map [width] by [height] each point falls, after turning by [turn] of a circle. */
+    fun map(width: Int, height: Int, turn: Float, mirror: Boolean): FloatArray {
+        val sx = (if (mirror) -width else width) / TAU
+        val offset = turn * width + width * 1.5f
+        for (i in 0 until count) {
+            texture[i * 2] = lon[i] * sx + offset
+            texture[i * 2 + 1] = (0.5f - lat[i] / PI.toFloat()) * height
+        }
+        return texture
+    }
+}
+
+/** One planet's surface cut into small pieces, grouped into the slabs it first breaks into. */
+private class Rubble(seed: Int) {
+    val corners: FloatArray
+    val middle: FloatArray
+    val slab: IntArray
+    val slabs = FloatArray(CHUNKS * 2)
+    val count: Int
+
+    init {
+        val random = Random(seed)
+        val grid = Array((GRID + 1) * (GRID + 1)) { i ->
+            val step = 2f / GRID
+            var x = -1f + (i % (GRID + 1)) * step + (random.nextFloat() - 0.5f) * step * 0.8f
+            var y = -1f + (i / (GRID + 1)) * step + (random.nextFloat() - 0.5f) * step * 0.8f
+            val far = sqrt(x * x + y * y)
+            if (far > 1f) {
+                x /= far
+                y /= far
+            }
+            floatArrayOf(x, y)
+        }
+        for (c in 0 until CHUNKS) {
+            val a = random.nextFloat() * TAU
+            val r = sqrt(random.nextFloat())
+            slabs[c * 2] = cos(a) * r
+            slabs[c * 2 + 1] = sin(a) * r
+        }
+        val triangles = ArrayList<FloatArray>()
+        fun add(a: Int, b: Int, c: Int) {
+            val t = floatArrayOf(grid[a][0], grid[a][1], grid[b][0], grid[b][1], grid[c][0], grid[c][1])
+            val area = (t[2] - t[0]) * (t[5] - t[1]) - (t[4] - t[0]) * (t[3] - t[1])
+            if (abs(area) > 0.0002f) triangles.add(t)
+        }
+        for (row in 0 until GRID) {
+            for (col in 0 until GRID) {
+                val i = row * (GRID + 1) + col
+                add(i, i + 1, i + GRID + 1)
+                add(i + 1, i + GRID + 2, i + GRID + 1)
+            }
+        }
+        count = triangles.size
+        corners = FloatArray(count * 6)
+        middle = FloatArray(count * 2)
+        slab = IntArray(count)
+        triangles.forEachIndexed { i, t ->
+            t.copyInto(corners, i * 6)
+            val x = (t[0] + t[2] + t[4]) / 3f
+            val y = (t[1] + t[3] + t[5]) / 3f
+            middle[i * 2] = x
+            middle[i * 2 + 1] = y
+            var best = 0
+            var near = 9f
+            for (c in 0 until CHUNKS) {
+                val gap = (slabs[c * 2] - x).pow(2) + (slabs[c * 2 + 1] - y).pow(2)
+                if (gap < near) {
+                    near = gap
+                    best = c
+                }
+            }
+            slab[i] = best
+        }
+    }
+}
+
+/**
+ * Two Earths that close in on each other along a straight line and destroy each other at the set
+ * time. [override] lets the alert screen and previews use their own moment, over [overrideSpan] seconds.
  */
 internal class IncursionScene(
     private val worlds: Worlds,
     private val override: (() -> Float?)? = null,
     private val overrideSpan: Float = 3600f
 ) : LayeredScene() {
-    private val planets = arrayOfNulls<Planet>(2)
+    private val globe = Sphere()
+    private val rubble = arrayOf(Rubble(3), Rubble(8))
     private val snapshots = arrayOfNulls<Bitmap>(2)
-    private val shards = ArrayList<Path>()
-    private val centres = ArrayList<FloatArray>()
-    private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val soft = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val globeShape = Path().apply { addCircle(0f, 0f, 1f, Path.Direction.CW) }
+    private val glows = HashMap<Int, Shader>()
+    private val brushes = HashMap<String, Paint>()
+    private val add = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    private val plain = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val flare = Paint().apply { xfermode = add }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
         letterSpacing = 0.12f
     }
-    private val target = RectF()
     private val disc = Path()
-    private val night = Path()
-    private val glows = HashMap<Int, Shader>()
+    private val piecePoints = FloatArray(GRID * GRID * 2 * 6)
+    private val pieceTexture = FloatArray(GRID * GRID * 2 * 6)
+    private val pieceShade = IntArray(GRID * GRID * 2 * 6)
+    private val pieceGlow = IntArray(GRID * GRID * 2 * 6)
 
+    private val hazes = arrayOfNulls<IntArray>(2)
     private var r1 = 0f
     private var r2 = 0f
     private var now = 0f
-    private val brushes = HashMap<Bitmap, Paint>()
     // The line of approach, fixed for the whole countdown.
     private val ax = 0.30f
     private val ay = 0.954f
@@ -236,104 +349,178 @@ internal class IncursionScene(
     override fun paintStill(canvas: Canvas) {
         val random = Random(worlds.ordinal + 200)
         // A faint galaxy band across the sky.
-        repeat(70) {
+        repeat(90) {
             val f = random.nextFloat()
             val x = w * f
             val y = h * (0.78f - f * 0.55f) + (random.nextFloat() - 0.5f) * h * 0.12f
-            val radius = w * (0.08f + random.nextFloat() * 0.16f)
+            val radius = w * (0.06f + random.nextFloat() * 0.16f)
             paint.color = Color.WHITE
-            paint.shader = glow(x, y, radius, if (it % 3 == 0) 0x0E9C7BFF else 0x0C7FA8FF)
+            paint.shader = glow(x, y, radius, if (it % 3 == 0) 0x0C9C7BFF else if (it % 3 == 1) 0x0A7FA8FF else 0x08D9A27A)
             canvas.drawCircle(x, y, radius, paint)
         }
         paint.shader = null
-        stars(canvas, 700, random)
-        repeat(2600) {
+        repeat(4200) {
             val f = random.nextFloat()
-            paint.color = Color.argb(30 + random.nextInt(90), 220, 228, 255)
+            paint.color = Color.argb(20 + random.nextInt(100), 220, 228, 255)
             canvas.drawCircle(
-                w * f, h * (0.78f - f * 0.55f) + (random.nextFloat() - 0.5f) * (random.nextFloat()) * h * 0.2f,
-                0.45f * d, paint
+                w * f, h * (0.78f - f * 0.55f) + (random.nextFloat() - 0.5f) * (random.nextFloat()) * h * 0.22f,
+                0.4f * d, paint
             )
+        }
+        // Stars in their real spread of colours, most of them faint.
+        val tints = intArrayOf(0xFFBFD4FF.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFF2D6.toInt(), 0xFFFFCF9A.toInt())
+        repeat(900) {
+            val bright = random.nextFloat().pow(5f)
+            paint.color = tints[random.nextInt(tints.size)]
+            paint.alpha = (50 + 205 * bright).toInt()
+            canvas.drawCircle(random.nextFloat() * w, random.nextFloat() * h, (0.35f + bright * 1.3f) * d, paint)
         }
         // The distant sun that lights both worlds.
         paint.color = Color.WHITE
-        paint.shader = glow(-w * 0.04f, h * 0.36f, w * 0.55f, 0x80FFE6BC.toInt())
-        canvas.drawCircle(-w * 0.04f, h * 0.36f, w * 0.55f, paint)
+        paint.shader = glow(-w * 0.04f, h * 0.36f, w * 0.6f, 0x70FFE6BC)
+        canvas.drawCircle(-w * 0.04f, h * 0.36f, w * 0.6f, paint)
         paint.shader = null
     }
 
     override fun prepare() {
         r1 = w * 0.34f
         r2 = w * 0.27f
-        val detail = (w * 0.68f).toInt().coerceIn(64, 360)
-        planets.fill(null)
         snapshots.fill(null)
-        brushes.clear()
-        val job = {
-            planets[0] = planet(0, detail)
-            planets[1] = planet(1, detail)
+        // Decoding the pictures takes a moment, so keep it off the screen's thread.
+        if (maps == null) {
+            if (background) thread(priority = Thread.NORM_PRIORITY - 1) { load() } else load()
         }
-        // Painting the surfaces takes a moment, so keep it off the screen's thread.
-        if (background) thread(priority = Thread.NORM_PRIORITY - 1) { job() } else job()
-        buildShards()
     }
 
-    private fun planet(which: Int, size: Int): Planet = cache.getOrPut("${worlds.name}-$which-$size") {
-        val first = which == 0
-        val seed = if (first) 3f else 11f
-        val sea = if (first) worlds.sea else worlds.sea2
-        val land = if (first) worlds.land else worlds.land2
-        val cloud = if (first) worlds.cloud else worlds.cloud2
-        val air = if (first) worlds.air else worlds.air2
-        Planet(
-            ground(size, sea, land, blend(cloud, Color.WHITE, 0.4f), seed),
-            clouds(size * 3 / 4, cloud, seed + 5f),
-            cityLights(size, seed),
-            sunlight(size, air)
+    /** A soft round light that adds to whatever is behind it. */
+    private fun light(canvas: Canvas, x: Float, y: Float, radius: Float, tint: Int, alpha: Int, glowing: Boolean = true) {
+        if (alpha <= 0 || radius <= 0f) return
+        soft.shader = glows.getOrPut(tint) {
+            RadialGradient(
+                0f, 0f, 100f,
+                intArrayOf(tint or (0xFF shl 24), (tint and 0x00FFFFFF) or (0x60 shl 24), tint and 0x00FFFFFF),
+                floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+            )
+        }
+        soft.alpha = alpha.coerceAtMost(255)
+        soft.xfermode = if (glowing) add else null
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.scale(radius / 100f, radius / 100f)
+        canvas.drawCircle(0f, 0f, 100f, soft)
+        canvas.restore()
+    }
+
+    /** A paint that wraps one map round the sphere. Colour changes make the other universes. */
+    private fun brush(name: String, map: Bitmap, matrix: FloatArray?, glowing: Boolean = false): Paint =
+        brushes.getOrPut(name) {
+            Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                shader = BitmapShader(map, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP)
+                if (matrix != null) colorFilter = ColorMatrixColorFilter(matrix)
+                if (glowing) xfermode = add
+            }
+        }
+
+    private fun tone(rr: Float, rg: Float, rb: Float, gr: Float, gg: Float, gb: Float, br: Float, bg: Float, bb: Float) =
+        floatArrayOf(rr, rg, rb, 0f, 0f, gr, gg, gb, 0f, 0f, br, bg, bb, 0f, 0f, 0f, 0f, 0f, 1f, 0f)
+
+    /** The first world of the classic pair is our own Earth, untouched. */
+    private fun surface(which: Int): FloatArray = when (worlds) {
+        Worlds.EARTH_RED ->
+            if (which == 0) tone(1.22f, 0f, 0f, 0f, 1.22f, 0f, 0f, 0f, 1.25f)
+            else tone(1.3f, 0.45f, 0f, 0.14f, 0.5f, 0f, 0f, 0.05f, 0.35f)
+        Worlds.EMERALD_VIOLET ->
+            if (which == 0) tone(0.3f, 0.2f, 0f, 0.2f, 1.25f, 0.2f, 0f, 0.3f, 0.6f)
+            else tone(0.8f, 0.25f, 0.2f, 0f, 0.55f, 0.1f, 0.35f, 0.2f, 1.25f)
+        Worlds.ICE_FIRE ->
+            if (which == 0) tone(0.55f, 0.6f, 0.2f, 0.3f, 0.95f, 0.3f, 0.3f, 0.5f, 1.3f)
+            else tone(1.4f, 0.6f, 0f, 0.15f, 0.45f, 0f, 0f, 0f, 0.2f)
+        Worlds.DOOM_GIANT ->
+            if (which == 0) tone(0.25f, 0.25f, 0f, 0.25f, 0.65f, 0.1f, 0.1f, 0.25f, 0.35f)
+            else tone(1.2f, 0.5f, 0f, 0.55f, 0.75f, 0f, 0.1f, 0.2f, 0.45f)
+    }
+
+    private fun mesh(canvas: Canvas, texture: FloatArray?, colors: IntArray, paint: Paint) {
+        canvas.drawVertices(
+            Canvas.VertexMode.TRIANGLES, globe.points.size, globe.points, 0,
+            texture, 0, colors, 0, null, 0, 0, paint
         )
     }
 
-    /** Jagged pieces that fit together exactly into a unit circle. */
-    private fun buildShards() {
-        shards.clear()
-        centres.clear()
-        val random = Random(5)
-        val count = 11
-        val rings = floatArrayOf(0f, 0.36f, 0.7f, 1.12f)
-        fun point(radius: Float, angle: Float) = floatArrayOf(cos(angle) * radius, sin(angle) * radius)
-        val corners = Array(rings.size) { ring ->
-            Array(count) { i ->
-                point(
-                    rings[ring] * (0.85f + random.nextFloat() * 0.3f),
-                    (i + random.nextFloat() * 0.6f - 0.3f) * TAU / count
+    /** One planet, centred on x, y: ground, cloud shadows, clouds, city lights and air. */
+    private fun planet(canvas: Canvas, which: Int, x: Float, y: Float, r: Float) {
+        val air = if (which == 0) worlds.air else worlds.air2
+        val earth = maps
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.scale(r, r)
+        if (earth == null) {
+            plain.color = if (which == 0) worlds.sea else worlds.sea2
+            canvas.drawCircle(0f, 0f, 1f, plain)
+        } else {
+            val mirror = which == 1
+            val turn = (now * (if (which == 0) 0.006f else 0.0045f) + if (which == 0) 0.12f else 0.55f) % 1f
+            val cloudTurn = (turn + now * 0.0016f + which * 0.3f) % 1f
+            val day = earth.day
+            mesh(canvas, globe.map(day.width, day.height, turn, mirror), globe.sunlit, brush("day$which", day, surface(which)))
+            val cloud = earth.clouds
+            val cover = globe.map(cloud.width, cloud.height, cloudTurn, mirror)
+            canvas.save()
+            canvas.translate(-SUN_X * 0.012f, -SUN_Y * 0.012f)
+            mesh(canvas, cover, globe.sunlit, brush("shadow", cloud, tone(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f).also { it[18] = 0.45f }))
+            canvas.restore()
+            mesh(canvas, cover, globe.sunlit, brush("cloud", cloud, null))
+            val night = earth.night
+            mesh(
+                canvas, globe.map(night.width, night.height, turn, mirror), globe.cityNight,
+                brush(
+                    "night", night,
+                    floatArrayOf(2.6f, 0f, -1.3f, 0f, -6f, 0f, 2.2f, -1.2f, 0f, -6f, 0.5f, 0f, 0f, 0f, -6f, 0f, 0f, 0f, 1f, 0f),
+                    glowing = true
                 )
-            }
+            )
         }
-        fun broken(p: FloatArray, q: FloatArray) = floatArrayOf(
-            (p[0] + q[0]) / 2f + (random.nextFloat() - 0.5f) * 0.14f,
-            (p[1] + q[1]) / 2f + (random.nextFloat() - 0.5f) * 0.14f
-        )
-        // Shared edges get one crooked midpoint, used by both neighbours.
-        val spokes = Array(rings.size - 1) { ring -> Array(count) { broken(corners[ring][it], corners[ring + 1][it]) } }
-        val arcs = Array(rings.size) { ring -> Array(count) { broken(corners[ring][it], corners[ring][(it + 1) % count]) } }
-        for (ring in 0 until rings.size - 1) {
-            for (i in 0 until count) {
-                val j = (i + 1) % count
-                val outline = listOf(
-                    corners[ring][i], spokes[ring][i], corners[ring + 1][i], arcs[ring + 1][i],
-                    corners[ring + 1][j], spokes[ring][j], corners[ring][j], arcs[ring][i]
-                )
-                shards.add(Path().apply {
-                    moveTo(outline[0][0], outline[0][1])
-                    for (k in 1 until outline.size) lineTo(outline[k][0], outline[k][1])
-                    close()
-                })
-                centres.add(floatArrayOf(outline.sumOf { it[0].toDouble() }.toFloat() / 8f, outline.sumOf { it[1].toDouble() }.toFloat() / 8f))
-            }
-        }
+        plain.color = Color.WHITE
+        mesh(canvas, null, hazes[which] ?: globe.air(air).also { hazes[which] = it }, plain)
+        canvas.restore()
     }
 
-    private fun span(): Float = if (override != null) overrideSpan else IncursionClock.span()
+    /** Magma showing through the fractures, spreading from where the other world strikes. */
+    private fun fractures(canvas: Canvas, which: Int, x: Float, y: Float, r: Float, reach: Float, strength: Float) {
+        val earth = maps ?: return
+        if (strength <= 0f) return
+        val sign = if (which == 0) 1f else -1f
+        globe.burn(sign * ax * 0.92f, sign * ay * 0.92f, 0.39f, reach, strength)
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.scale(r, r)
+        val lava = earth.cracks
+        mesh(canvas, globe.map(lava.width, lava.height, 0.2f + which * 0.4f, false), globe.heat, brush("lava", lava, null, true))
+        canvas.restore()
+    }
+
+    private fun world(canvas: Canvas, which: Int, x: Float, y: Float, r: Float, heat: Float) {
+        val air = if (which == 0) worlds.air else worlds.air2
+        // The thin shell of air standing just off the edge of the planet.
+        light(canvas, x + SUN_X * r * 0.07f, y + SUN_Y * r * 0.07f, r * 1.13f, air, 90, glowing = false)
+        canvas.save()
+        if (heat > 0f) {
+            // Each world's gravity draws the other out into a slight egg shape.
+            val angle = atan2(ay, ax) * 180f / PI.toFloat()
+            canvas.rotate(angle, x, y)
+            canvas.scale(1f + 0.07f * heat * heat, 1f - 0.03f * heat * heat, x, y)
+            canvas.rotate(-angle, x, y)
+        }
+        disc.reset()
+        disc.addCircle(x, y, r, Path.Direction.CW)
+        canvas.clipPath(disc)
+        planet(canvas, which, x, y, r)
+        if (heat > 0.25f) {
+            val e = ramp(heat, 0.25f, 1f)
+            fractures(canvas, which, x, y, r, e * 1.1f, e * (0.85f + 0.15f * sin(now * 7f)))
+        }
+        canvas.restore()
+    }
 
     /** Space between the surfaces: always shrinking, faster near the end, zero only at impact. */
     private fun gap(left: Float): Float {
@@ -349,24 +536,6 @@ internal class IncursionScene(
         }
     }
 
-    /** A soft round light, drawn from a cached gradient so nothing is created each frame. */
-    private fun light(canvas: Canvas, x: Float, y: Float, radius: Float, tint: Int, alpha: Int) {
-        if (alpha <= 0 || radius <= 0f) return
-        soft.shader = glows.getOrPut(tint) {
-            RadialGradient(
-                0f, 0f, 100f,
-                intArrayOf(tint or (0xFF shl 24), (tint and 0x00FFFFFF) or (0x60 shl 24), tint and 0x00FFFFFF),
-                floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
-            )
-        }
-        soft.alpha = alpha.coerceAtMost(255)
-        canvas.save()
-        canvas.translate(x, y)
-        canvas.scale(radius / 100f, radius / 100f)
-        canvas.drawCircle(0f, 0f, 100f, soft)
-        canvas.restore()
-    }
-
     override fun animate(canvas: Canvas, t: Float) {
         val left = if (override != null) override.invoke() else IncursionClock.remaining()
         val cx = w / 2f
@@ -375,8 +544,11 @@ internal class IncursionScene(
         if (left != null && left <= 0f && left > -600f) {
             val p = -left
             canvas.save()
-            if (p < 2f) canvas.translate(sin(t * 61f) * 9f * d * (2f - p), cos(t * 71f) * 9f * d * (2f - p))
-            shatter(canvas, p)
+            if (p < 3.5f) {
+                val shake = 8f * d * (1f - p / 3.5f)
+                canvas.translate(sin(t * 61f) * shake, cos(t * 71f) * shake)
+            }
+            impact(canvas, p)
             canvas.restore()
             return
         }
@@ -389,8 +561,8 @@ internal class IncursionScene(
         val d2 = r2 + space / 2f
         canvas.save()
         if (heat > 0.5f) canvas.translate(sin(t * 43f) * (heat - 0.5f) * 5f * d, cos(t * 37f) * (heat - 0.5f) * 5f * d)
-        world(canvas, 0, cx - ax * d1, cy - ay * d1, r1)
-        world(canvas, 1, cx + ax * d2, cy + ay * d2, r2)
+        world(canvas, 0, cx - ax * d1, cy - ay * d1, r1, heat)
+        world(canvas, 1, cx + ax * d2, cy + ay * d2, r2, heat)
         if (heat > 0f) tides(canvas, t, space, heat)
         canvas.restore()
         if (counting) readout(canvas, left!!, space)
@@ -412,211 +584,232 @@ internal class IncursionScene(
         canvas.drawText("IMPACT IN %d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60), x, h * 0.77f, label)
     }
 
-    private fun world(canvas: Canvas, which: Int, x: Float, y: Float, r: Float) {
-        val air = if (which == 0) worlds.air else worlds.air2
-        light(canvas, x + SUN_X * r * 0.12f, y + SUN_Y * r * 0.12f, r * 1.22f, air, 120)
-        disc.reset()
-        disc.addCircle(x, y, r, Path.Direction.CW)
-        canvas.save()
-        canvas.clipPath(disc)
-        globe(canvas, which, x, y, r)
-        canvas.restore()
-    }
-
-    /**
-     * One turning layer, drawn as upright strips so it wraps like a sphere. The strips are placed
-     * by moving the canvas, not by cutting out whole texture pixels, so slow turning stays smooth.
-     */
-    private fun wrap(canvas: Canvas, image: Bitmap, turn: Float, x: Float, y: Float, r: Float) {
-        val brush = brushes.getOrPut(image) {
-            Paint(Paint.FILTER_BITMAP_FLAG).apply {
-                shader = BitmapShader(image, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP)
-            }
-        }
-        val around = image.width / 2f
-        val tall = image.height.toFloat()
-        for (i in 0 until STRIPS) {
-            val a = -cos(i * PI.toFloat() / STRIPS)
-            val b = -cos((i + 1) * PI.toFloat() / STRIPS)
-            val from = (asin(a) / TAU + 0.25f + turn) * around
-            val wide = ((asin(b) - asin(a)) / TAU) * around
-            canvas.save()
-            canvas.translate(x + a * r, y - r)
-            canvas.scale((b - a) * r / wide, 2f * r / tall)
-            canvas.translate(-from, 0f)
-            canvas.drawRect(from, 0f, from + wide, tall, brush)
-            canvas.restore()
-        }
-    }
-
-    private fun turnOf(perSecond: Float, start: Float) = (now * perSecond + start) % 1f
-
-    private fun globe(canvas: Canvas, which: Int, x: Float, y: Float, r: Float) {
-        val planet = planets[which]
-        if (planet == null) {
-            paint.color = if (which == 0) worlds.sea else worlds.sea2
-            canvas.drawCircle(x, y, r, paint)
-            return
-        }
-        val turn = if (which == 0) turnOf(0.005f, 0f) else turnOf(0.0035f, 0.4f)
-        val cloudTurn = if (which == 0) turnOf(0.008f, 0f) else turnOf(0.0056f, 0.2f)
-        wrap(canvas, planet.ground, turn, x, y, r)
-        wrap(canvas, planet.clouds, cloudTurn, x, y, r)
-        target.set(x - r, y - r, x + r, y + r)
-        canvas.drawBitmap(planet.shade, null, target, smooth)
-        // City lights only show on the night side.
-        night.reset()
-        night.addCircle(x - SUN_X * r * 1.6f, y - SUN_Y * r * 1.6f, r * 1.2f, Path.Direction.CW)
-        canvas.save()
-        canvas.clipPath(night)
-        wrap(canvas, planet.lights, turn, x, y, r)
-        canvas.restore()
-    }
-
-    /** In the last two minutes gravity heats the facing sides and tears rock into the gap. */
+    /** In the last two minutes air and rock are dragged across the gap between the worlds. */
     private fun tides(canvas: Canvas, t: Float, space: Float, heat: Float) {
         val cx = w / 2f
         val cy = h * 0.5f
-        for (which in 0 until 2) {
-            val sign = if (which == 0) -1f else 1f
-            val r = if (which == 0) r1 else r2
-            val px = cx + sign * ax * (space / 2f)
-            val py = cy + sign * ay * (space / 2f)
-            disc.reset()
-            disc.addCircle(cx + sign * ax * (r + space / 2f), cy + sign * ay * (r + space / 2f), r, Path.Direction.CW)
-            canvas.save()
-            canvas.clipPath(disc)
-            light(canvas, px, py, r * (0.35f + 0.6f * heat), 0xFF5A1F, (235 * heat).toInt())
-            light(canvas, px, py, r * 0.3f * heat, 0xFFE9B0, (255 * heat).toInt())
-            canvas.restore()
-        }
-        light(canvas, cx, cy, w * (0.05f + 0.16f * heat), 0xFFB060, (150 * heat).toInt())
-        // Rock streaming from each world towards the other.
-        val count = (150 * heat).toInt()
+        light(canvas, cx, cy, w * (0.04f + 0.13f * heat), 0xFF8A40, (120 * heat * heat).toInt())
+        val count = (320 * heat).toInt()
         for (i in 0 until count) {
             val sign = if (i % 2 == 0) -1f else 1f
-            val p = (noise(i) + t * (0.1f + noise(i + 3) * 0.25f)) % 1f
-            val side = (noise(i + 7) - 0.5f) * w * 0.34f * (1f - p * 0.75f)
+            val p = (noise(i) + t * (0.08f + noise(i + 3) * 0.2f)) % 1f
+            val side = (noise(i + 7) - 0.5f) * w * 0.36f * (1f - p) * (1f - p * 0.4f)
             val along = sign * (space / 2f) * (1f - p * 1.3f)
             val x = cx + ax * along - ay * side
             val y = cy + ay * along + ax * side
-            paint.color = if (i % 5 == 0) 0xFFFFD08A.toInt() else 0xFF9A6A52.toInt()
-            paint.alpha = (255 * sin(p * PI.toFloat())).toInt().coerceIn(0, 255)
-            canvas.drawCircle(x, y, (0.6f + noise(i + 11) * 1.7f) * d, paint)
+            paint.color = if (i % 6 == 0) 0xFFFFC27A.toInt() else 0xFF8C7468.toInt()
+            paint.alpha = (230 * sin(p * PI.toFloat())).toInt().coerceIn(0, 255)
+            canvas.drawCircle(x, y, (0.35f + noise(i + 11).pow(3) * 2.2f) * d, paint)
         }
     }
 
     private fun snapshot(which: Int, r: Float): Bitmap {
         snapshots[which]?.let { return it }
-        val size = (r * 2f).toInt().coerceAtLeast(2)
+        val size = (r * 2f).toInt().coerceIn(2, 720)
         val image = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
         val half = size / 2f
         canvas.clipPath(Path().apply { addCircle(half, half, half, Path.Direction.CW) })
-        globe(canvas, which, half, half, half)
-        if (planets[which] != null) snapshots[which] = image
+        planet(canvas, which, half, half, half)
+        if (maps != null) snapshots[which] = image
         return image
     }
 
-    private fun shatter(canvas: Canvas, p: Float) {
+    /**
+     * The surface comes apart. A shock runs through each world from the point of contact, so the
+     * near side goes first; big slabs tear away and then crumble into smaller and smaller rock.
+     */
+    private fun debris(canvas: Canvas, which: Int, x: Float, y: Float, r: Float, broken: Float) {
+        val pieces = rubble[which]
+        val image = snapshot(which, r)
+        val half = image.width / 2f
         val cx = w / 2f
         val cy = h * 0.5f
+        var n = 0
+        for (i in 0 until pieces.count) {
+            val c = pieces.slab[i]
+            val sx = x + pieces.slabs[c * 2] * r
+            val sy = y + pieces.slabs[c * 2 + 1] * r
+            val mx = x + pieces.middle[i * 2] * r
+            val my = y + pieces.middle[i * 2 + 1] * r
+            val reached = sqrt((mx - cx) * (mx - cx) + (my - cy) * (my - cy)) / r
+            val age = max(0f, broken - reached * 0.75f)
+            var dx = sx - cx
+            var dy = sy - cy
+            val far = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+            dx /= far
+            dy /= far
+            // Most material is flung out sideways from between the two worlds.
+            val across = if (-dx * ay + dy * ax >= 0f) 1f else -1f
+            dx += -ay * across * 0.7f
+            dy += ax * across * 0.7f
+            val speed = r * (0.35f + noise(c + which * 50) * 0.55f + 0.55f / (0.45f + far / r))
+            val travel = speed * (1f - exp(-age * 0.3f)) * 1.25f + r * 0.012f * age
+            val spin = (noise(c + 9 + which * 31) - 0.5f) * 0.22f * min(age, 20f)
+            val cs = cos(spin)
+            val sn = sin(spin)
+            val crumble = min(age * 0.085f, 1.1f)
+            val ox = (mx - sx) * (1f + crumble * (0.3f + noise(i + 3)))
+            val oy = (my - sy) * (1f + crumble * (0.3f + noise(i + 4)))
+            val scatter = r * 0.02f * min(age, 25f)
+            val px = sx + dx * travel + ox * cs - oy * sn + (noise(i + 100) - 0.5f) * scatter
+            val py = sy + dy * travel + ox * sn + oy * cs + (noise(i + 200) - 0.5f) * scatter
+            val shrink = 1f / (1f + age * 0.11f * (0.2f + noise(i + 5) * 2f))
+            val rock = 1f - 0.72f * ramp(age, 0.3f, 9f)
+            val shade = argb(1f, rock, rock * 0.94f, rock * 0.9f)
+            val hot = ramp(age, 0f, 0.35f) * exp(-age * 0.17f) * (0.3f + 0.7f * exp(-reached * 0.6f))
+            val vein = if (noise(i + 300) > 0.72f) 1f else 0.4f
+            for (k in 0 until 3) {
+                val vx = x + pieces.corners[i * 6 + k * 2] * r - mx
+                val vy = y + pieces.corners[i * 6 + k * 2 + 1] * r - my
+                piecePoints[n] = px + (vx * cs - vy * sn) * shrink
+                piecePoints[n + 1] = py + (vx * sn + vy * cs) * shrink
+                pieceTexture[n] = half + pieces.corners[i * 6 + k * 2] * half
+                pieceTexture[n + 1] = half + pieces.corners[i * 6 + k * 2 + 1] * half
+                // One corner burns hotter than the others, so each rock has a molten edge.
+                val v = hot * vein * if (k == i % 3) 1.35f else 0.5f
+                pieceShade[n / 2] = shade
+                pieceGlow[n / 2] = argb(1f, v, v * v * 0.6f, v * v * v * 0.3f)
+                n += 2
+            }
+        }
+        val skin = brushes.getOrPut("piece$which") { Paint(Paint.FILTER_BITMAP_FLAG) }
+        if (skin.shader == null || skinOf[which] !== image) {
+            skin.shader = BitmapShader(image, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            skinOf[which] = image
+        }
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, n, piecePoints, 0, pieceTexture, 0, pieceShade, 0, null, 0, 0, skin)
+        flare.color = Color.WHITE
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, n, piecePoints, 0, null, 0, pieceGlow, 0, null, 0, 0, flare)
+    }
+
+    private val skinOf = arrayOfNulls<Bitmap>(2)
+
+    private fun impact(canvas: Canvas, p: Float) {
+        val cx = w / 2f
+        val cy = h * 0.5f
+        val axis = atan2(ay, ax) * 180f / PI.toFloat()
         // The worlds plough into each other before they give way.
-        val press = (p / 0.9f).coerceAtMost(1f) * w * 0.17f
-        val broken = (p - 0.9f).coerceAtLeast(0f)
-        val travel = w * (0.5f * (1f - exp(-broken * 0.45f)) + 0.0008f * broken)
-        val cooling = exp(-broken * 0.12f)
+        val press = ramp(p, 0f, 1.3f) * w * 0.19f
+        val broken = p - 1.1f
+        // What is left of the two cores falls together into one molten body.
+        val born = ramp(p, 4f, 22f)
+        if (born > 0f) {
+            val r = w * (0.07f + 0.12f * born)
+            light(canvas, cx, cy, r * 3f, 0xFF5A14, (170 * born).toInt())
+            canvas.save()
+            disc.reset()
+            disc.addCircle(cx, cy, r, Path.Direction.CW)
+            canvas.clipPath(disc)
+            plain.color = 0xFF2A0A04.toInt()
+            plain.alpha = (255 * born).toInt()
+            canvas.drawCircle(cx, cy, r, plain)
+            plain.alpha = 255
+            fractures(canvas, 0, cx, cy, r, 4f, born * (0.85f + 0.15f * sin(now * 2.3f)))
+            light(canvas, cx - r * 0.2f, cy - r * 0.2f, r * 0.9f, 0xFF7A22, (130 * born).toInt())
+            canvas.restore()
+        }
         for (which in 0 until 2) {
             val r = if (which == 0) r1 else r2
             val sign = if (which == 0) -1f else 1f
             val x = cx + sign * ax * (r - press)
             val y = cy + sign * ay * (r - press)
             if (broken <= 0f) {
-                world(canvas, which, x, y, r)
-                continue
-            }
-            val image = snapshot(which, r)
-            target.set(-1f, -1f, 1f, 1f)
-            shards.forEachIndexed { i, shard ->
-                val c = centres[i]
-                val px = x + c[0] * r
-                val py = y + c[1] * r
-                var dx = px - cx
-                var dy = py - cy
-                val far = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-                dx /= far
-                dy /= far
-                // Pieces near the point of contact are thrown hardest.
-                val speed = 0.25f + noise(i + which * 40) * 0.9f + 60f * d / (far + 50f * d)
+                world(canvas, which, x, y, r, 1f)
+                disc.reset()
+                disc.addCircle(x, y, r, Path.Direction.CW)
                 canvas.save()
-                canvas.translate(dx * travel * speed, dy * travel * speed)
-                canvas.rotate((noise(i + 7 + which * 13) - 0.5f) * 38f * broken.coerceAtMost(14f), px, py)
-                canvas.translate(x, y)
-                canvas.scale(r, r)
-                canvas.clipPath(shard)
-                canvas.clipPath(globeShape)
-                canvas.drawBitmap(image, null, target, smooth)
-                // Fresh fractures glow and then cool.
-                line.color = 0xFFFF5A14.toInt()
-                line.alpha = (230 * cooling * (r - far * 0.3f).coerceIn(r * 0.3f, r) / r).toInt()
-                line.strokeWidth = 5f * d / r
-                canvas.drawPath(shard, line)
-                line.color = 0xFFFFE2A8.toInt()
-                line.alpha = (220 * cooling * cooling).toInt()
-                line.strokeWidth = 2f * d / r
-                canvas.drawPath(shard, line)
+                canvas.clipPath(disc)
+                fractures(canvas, which, x, y, r, 1.1f + p * 1.2f, 1f)
                 canvas.restore()
+            } else {
+                debris(canvas, which, x, y, r, broken)
             }
         }
-        if (broken <= 0f) {
-            light(canvas, cx, cy, w * (0.12f + p * 0.3f), 0xFFC070, (255 * (p / 0.6f).coerceAtMost(1f)).toInt())
+        // The blazing seam where the two surfaces grind together, stretched across the line of impact.
+        val seam = ramp(p, 0f, 0.25f) * exp(-max(0f, p - 1.3f) * 0.75f)
+        canvas.save()
+        canvas.rotate(axis, cx, cy)
+        canvas.scale(0.42f, 1f, cx, cy)
+        light(canvas, cx, cy, w * (0.16f + min(p, 4f) * 0.22f), 0xFF8A2A, (255 * seam).toInt())
+        light(canvas, cx, cy, w * (0.1f + min(p, 3f) * 0.13f), 0xFFF6DC, (255 * seam).toInt())
+        canvas.restore()
+        // Fireball, then a long cooling glow.
+        val fire = ramp(p, 0.8f, 1.5f) * exp(-max(0f, p - 1.5f) * 0.3f)
+        light(canvas, cx, cy, w * (0.22f + min(p, 7f) * 0.1f), 0xC8420E, (230 * fire).toInt())
+        light(canvas, cx, cy, w * (0.12f + min(p, 4f) * 0.07f), 0xFFC070, (255 * fire * fire).toInt())
+        // Vapour and dust, thrown out in a flat sheet and slowly thinning.
+        val dust = ramp(p, 1.1f, 2.4f) * exp(-max(0f, p - 2.4f) * 0.09f)
+        if (dust > 0.02f) {
+            val grow = 1f - exp(-max(0f, broken) * 0.35f)
+            for (i in 0 until 70) {
+                val side = if (i % 2 == 0) 1f else -1f
+                val out = (noise(i + 700) * 0.95f + 0.05f) * w * 0.85f * grow * side
+                val off = (noise(i + 800) - 0.5f) * w * 0.3f * grow * (1f - noise(i + 700) * 0.6f)
+                val x = cx - ay * out + ax * off
+                val y = cy + ax * out + ay * off
+                val size = w * (0.04f + noise(i + 900) * 0.11f) * (0.6f + grow)
+                // Dark smoke hides what is behind it; the hotter clumps glow.
+                if (i % 3 == 0) light(canvas, x, y, size, 0x2A1812, (120 * dust).toInt(), glowing = false)
+                else light(canvas, x, y, size, if (i % 3 == 1) 0x8A3214 else 0x4A2A20, (105 * dust).toInt())
+            }
         }
-        // Fireball and dust thrown out sideways from the point of contact.
-        val fire = exp(-p * 0.32f)
-        light(canvas, cx, cy, w * (0.2f + p.coerceAtMost(5f) * 0.11f), 0xFF7A22, (240 * fire).toInt())
-        light(canvas, cx, cy, w * (0.1f + p.coerceAtMost(3f) * 0.07f), 0xFFF0C8, (255 * fire * fire).toInt())
-        // No dust until the crust gives way.
-        val puffs = exp(-broken * 0.22f) * (broken * 3f).coerceAtMost(1f)
-        for (i in 0 until 46) {
-            val side = if (i % 2 == 0) 1f else -1f
-            val out = (noise(i + 700) * 0.9f + 0.1f) * travel * 1.5f * side
-            val off = (noise(i + 800) - 0.5f) * travel * 0.7f
-            light(
-                canvas, cx - ay * out + ax * off, cy + ax * out + ay * off,
-                w * (0.03f + noise(i + 900) * 0.1f) * (1f + broken * 0.15f),
-                if (i % 3 == 0) 0xFF8A3A else 0x8A6A5A, (105 * puffs).toInt()
-            )
-        }
-        val wave = (p - 0.9f) / 2.6f
-        if (wave > 0f && wave < 1f) {
-            line.color = 0xFFFFE8C8.toInt()
-            line.alpha = ((1f - wave) * 150).toInt()
-            line.strokeWidth = (2f + 14f * wave) * d
-            canvas.drawCircle(cx, cy, w * 1.3f * wave, line)
-        }
-        // Hot fragments leave streaks behind them.
-        if (p > 0.7f && p < 14f) {
-            val age = p - 0.7f
-            for (i in 0 until 220) {
+        // Glowing sparks fired out of the collision, fastest along the sheet.
+        if (p > 0.5f && p < 20f) {
+            val age = p - 0.5f
+            val fade = (1f - p / 20f)
+            flare.strokeCap = Paint.Cap.ROUND
+            for (i in 0 until 520) {
                 val a = noise(i + 300) * TAU
-                val speed = w * (0.05f + noise(i + 500).pow(2) * 0.55f)
-                val far = speed * (1f - exp(-age * 0.5f)) * 2f
-                val tail = far - speed * 0.12f * exp(-age * 0.5f)
-                line.color = if (i % 4 == 0) 0xFFFFF0D0.toInt() else 0xFFFF8A32.toInt()
-                line.alpha = (255 * (1f - p / 14f)).toInt()
-                line.strokeWidth = (0.6f + noise(i) * 1.6f) * d
-                canvas.drawLine(cx + cos(a) * tail, cy + sin(a) * tail, cx + cos(a) * far, cy + sin(a) * far, line)
+                val along = cos(a) * w * (0.06f + noise(i + 500).pow(2) * 0.3f)
+                val side = sin(a) * w * (0.1f + noise(i + 600).pow(2) * 0.8f)
+                val vx = ax * along - ay * side
+                val vy = ay * along + ax * side
+                val gone = (1f - exp(-age * 0.45f)) * 2f + age * 0.02f
+                val tail = gone - 0.16f * exp(-age * 0.35f) - 0.006f
+                flare.color = if (i % 7 == 0) 0xFFFFF4DC.toInt() else if (i % 3 == 0) 0xFFFFB25A.toInt() else 0xFFD8521A.toInt()
+                flare.alpha = (255 * fade).toInt()
+                flare.strokeWidth = (0.4f + noise(i).pow(3) * 1.8f) * d
+                canvas.drawLine(cx + vx * tail, cy + vy * tail, cx + vx * gone, cy + vy * gone, flare)
             }
         }
-        if (p in 0.75f..2f) {
-            val flash = if (p < 0.95f) (p - 0.75f) / 0.2f else (2f - p) / 1.05f
-            canvas.drawColor(Color.argb((230 * flash).toInt().coerceIn(0, 255), 255, 240, 214))
+        // The blast wave, seen almost edge on.
+        val wave = (p - 1.2f) / 3f
+        if (wave > 0f && wave < 1f) {
+            canvas.save()
+            canvas.rotate(axis, cx, cy)
+            val wide = w * 1.5f * (1f - (1f - wave) * (1f - wave))
+            line.color = 0xFFCFE4FF.toInt()
+            line.alpha = ((1f - wave) * 170).toInt()
+            line.strokeWidth = (1.5f + 9f * wave) * d
+            canvas.drawOval(cx - wide * 0.3f, cy - wide, cx + wide * 0.3f, cy + wide, line)
+            line.alpha = ((1f - wave) * 50).toInt()
+            line.strokeWidth = (8f + 30f * wave) * d
+            canvas.drawOval(cx - wide * 0.28f, cy - wide * 0.96f, cx + wide * 0.28f, cy + wide * 0.96f, line)
+            canvas.restore()
+        }
+        // The blinding flash as the cores meet.
+        if (p in 0.95f..2.1f) {
+            val flash = if (p < 1.15f) (p - 0.95f) / 0.2f else (2.1f - p) / 0.95f
+            light(canvas, cx, cy, h * 0.9f, 0xFFF4E0, (255 * flash.coerceIn(0f, 1f)).toInt())
         }
     }
 
     companion object {
         /** Off in tests, so the planets are ready on the first frame. */
         @Volatile var background = true
-        private val cache = ConcurrentHashMap<String, Planet>()
+        /** Set once when the app starts. */
+        @Volatile var assets: AssetManager? = null
+        @Volatile private var maps: EarthMaps? = null
+
+        @Synchronized
+        private fun load() {
+            if (maps != null) return
+            val source = assets ?: return
+            fun read(name: String) = source.open("earth/$name.jpg").use { BitmapFactory.decodeStream(it) }
+            maps = runCatching {
+                EarthMaps(read("day"), read("night"), veil(read("clouds")), cracks(768))
+            }.getOrNull()
+        }
     }
 }

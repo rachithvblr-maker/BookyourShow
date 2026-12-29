@@ -2,6 +2,7 @@ package com.doomsday.launcher
 
 import com.doomsday.launcher.incursion.IncursionAlarm
 import android.app.Application
+import com.doomsday.launcher.wallpaper.IncursionScene
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -69,6 +70,7 @@ class DoomsdayApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        IncursionScene.assets = applicationContext.assets
         IncursionAlarm.restore(this)
         ContextCompat.registerReceiver(
             this,
