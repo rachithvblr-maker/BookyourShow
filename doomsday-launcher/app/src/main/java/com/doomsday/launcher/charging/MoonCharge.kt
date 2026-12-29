@@ -99,8 +99,8 @@ class MoonCharge {
 
     /** Rows of blocks; the lit height is the charge. */
     private fun pyramid(canvas: Canvas, t: Float, full: Float) {
-        val top = h * 0.49f
-        val base = h * 0.69f
+        val top = h * 0.45f
+        val base = h * 0.635f
         val row = (base - top) / COURSES
         val lit = full * COURSES
         for (i in 0 until COURSES) {

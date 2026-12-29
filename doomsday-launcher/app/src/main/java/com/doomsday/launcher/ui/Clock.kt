@@ -201,10 +201,10 @@ private fun CartoucheClock(time: String, date: String, spoken: String, modifier:
         verticalArrangement = Arrangement.Center
     ) {
         androidx.compose.material3.Text(
-            time, color = Color(Egypt.IVORY), fontSize = 34.sp, lineHeight = 44.sp, fontFamily = GlyphFont, maxLines = 1
+            time, color = Color(Egypt.IVORY), fontSize = 42.sp, lineHeight = 54.sp, fontFamily = GlyphFont, maxLines = 1
         )
         androidx.compose.material3.Text(
-            date, color = Color(Egypt.FAIENCE), fontSize = 15.sp, lineHeight = 22.sp, fontFamily = GlyphFont, maxLines = 1
+            date, color = Color(Egypt.FAIENCE), fontSize = 18.sp, lineHeight = 26.sp, fontFamily = GlyphFont, maxLines = 1
         )
     }
 }
