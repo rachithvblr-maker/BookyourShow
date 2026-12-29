@@ -1,5 +1,6 @@
 package com.doomsday.launcher.ui
 
+import com.doomsday.launcher.wallpaper.Scene
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -15,9 +16,9 @@ import com.doomsday.launcher.wallpaper.batteryPercent
 
 /** A chosen wallpaper drawn behind the home screen, dimmed so icons stay readable. */
 @Composable
-fun SceneBackground(id: String, time: FloatState) {
+fun SceneBackground(id: String, time: FloatState, make: () -> Scene = { Wallpaper.of(id).create() }) {
     val context = LocalContext.current
-    val scene = remember(id) { Wallpaper.of(id).create() }
+    val scene = remember(id) { make() }
     val built = remember(id) { IntArray(2) }
     val battery = remember(id) { batteryPercent(context) }
     Canvas(Modifier.fillMaxSize()) {

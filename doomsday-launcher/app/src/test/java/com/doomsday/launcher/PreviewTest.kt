@@ -145,12 +145,16 @@ class PreviewTest {
     fun home() {
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("doomsday", 0).edit().putBoolean("boot", false).commit()
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        // A fresh screen for each realm, as the test clock does not drive recomposition.
         val shots = ThemeMode.entries.map { realm ->
-            ThemeState.commit(activity, realm)
+            ThemeState.commit(context, realm)
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
             repeat(60) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS) }
-            val view = activity.window.decorView
-            Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+            val view = controller.get().window.decorView
+            val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(shot))
+            controller.pause().stop().destroy()
+            shot
         }
         val out = Bitmap.createBitmap(shots.sumOf { it.width }, shots[0].height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)

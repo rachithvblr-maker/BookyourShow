@@ -11,7 +11,8 @@ import kotlin.random.Random
 private const val STARS = 180
 
 /** Khonshu's night: a silver crescent over turning golden astrolabe rings and desert sand. */
-class MoonScene : Scene {
+/** [centerpiece] is off behind the home screen, which has its own orrery in the middle. */
+class MoonScene(private val centerpiece: Boolean = true) : Scene {
     private val art = MoonArt()
     private val stars = FloatArray(STARS * 2)
     private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -49,9 +50,11 @@ class MoonScene : Scene {
         // Kept below the lock screen clock.
         val cx = w / 2f
         val cy = h * 0.55f
-        art.disk(canvas, cx, cy, w * 0.43f, t, intro)
-        art.crescent(canvas, cx, cy, w * 0.15f, sin(t * 0.25f) * 8f - 12f, intro)
-        art.embers(canvas, cx, cy, w * 0.56f, t, intro)
+        if (centerpiece) {
+            art.disk(canvas, cx, cy, w * 0.43f, t, intro)
+            art.crescent(canvas, cx, cy, w * 0.15f, sin(t * 0.25f) * 8f - 12f, intro)
+            art.embers(canvas, cx, cy, w * 0.56f, t, intro)
+        }
         art.embers(canvas, cx, h * 0.96f, w * 0.7f, -t * 0.6f, 0.6f * intro)
     }
 }

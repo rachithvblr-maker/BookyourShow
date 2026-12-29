@@ -1,5 +1,6 @@
 package com.doomsday.launcher.ui
 
+import com.doomsday.launcher.wallpaper.MoonScene
 import com.doomsday.launcher.wallpaper.Wallpaper
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
@@ -296,8 +297,8 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 }
                 .rippleTouches(ripples, well)
         ) {
-            if (prefs.wallHome == WALL_LAUNCHER && ThemeState.moon) {
-                SceneBackground(Wallpaper.MOON.id, time)
+            if (ThemeState.moon && (prefs.wallHome == WALL_LAUNCHER || prefs.wallHome == Wallpaper.MOON.id)) {
+                SceneBackground(Wallpaper.MOON.id, time) { MoonScene(centerpiece = false) }
             } else if (prefs.wallHome == WALL_LAUNCHER) {
                 EclipseBackground(time, stage, swarm, ripples, useShader = false)
                 SciFiFx(time, stage, orbit)
