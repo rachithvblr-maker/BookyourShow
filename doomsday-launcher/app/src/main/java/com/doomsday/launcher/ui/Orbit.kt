@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doomsday.launcher.LauncherViewModel
 import com.doomsday.launcher.data.AppEntry
+import com.doomsday.launcher.core.Extras
 import kotlinx.coroutines.flow.drop
 import kotlin.math.PI
 import kotlin.math.cos
@@ -67,11 +68,12 @@ class OrbitState {
 
     suspend fun fling(velocity: Float, width: Float) {
         val speed = -velocity / travel(width)
-        val reach = count.coerceAtLeast(1) * 2f
-        val projected = position.value + (speed * 0.22f).coerceIn(-reach, reach)
+        val friction = Extras.friction
+        val reach = count.coerceAtLeast(1) * 2f / friction
+        val projected = position.value + (speed * 0.22f / friction).coerceIn(-reach, reach)
         position.animateTo(
             projected.roundToInt().toFloat(),
-            spring(dampingRatio = 0.8f, stiffness = 110f),
+            spring(dampingRatio = 0.8f, stiffness = 110f * friction),
             initialVelocity = speed
         )
     }
@@ -160,7 +162,7 @@ fun OrbitRing(
         val height = constraints.maxHeight
         val loose = Constraints(maxWidth = width, maxHeight = height)
         val coreSize = (width * if (ThemeState.moon) 0.66f else CORE * 2f).roundToInt()
-        val tileSize = 74.dp.roundToPx()
+        val tileSize = Extras.podSize.dp.roundToPx()
 
         val core = measurables[0].measure(Constraints.fixed(coreSize, coreSize))
         val tiles = List(count) { measurables[it + 1].measure(Constraints.fixed(tileSize, tileSize)) }
@@ -176,7 +178,7 @@ fun OrbitRing(
             val cx = width / 2f
             val cy = height * CORE_HEIGHT
             val ringX = width * RING_X
-            val ringY = width * RING_Y
+            val ringY = width * RING_Y * Extras.ringTilt
             val position = orbit.position.value
 
             core.placeWithLayer((cx - coreSize / 2f).roundToInt(), (cy - coreSize / 2f).roundToInt(), 0f)
@@ -215,7 +217,7 @@ private fun OrbitTrack(time: FloatState, near: Boolean) {
     Box(
         Modifier.drawWithCache {
             val rx = size.width * RING_X
-            val ry = size.width * RING_Y
+            val ry = size.width * RING_Y * Extras.ringTilt
             val cx = size.width / 2f
             val cy = size.height * CORE_HEIGHT
             val topLeft = Offset(cx - rx, cy - ry)

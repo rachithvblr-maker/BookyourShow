@@ -6,6 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import com.doomsday.launcher.core.Extras
+import com.doomsday.launcher.core.IconPacks
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.net.Uri
 import android.os.Build
@@ -24,14 +29,16 @@ enum class Glyph { PHONE, MESSAGES, CAMERA, BROWSER, SETTINGS, MUSIC }
 data class AppEntry(
     val label: String,
     val component: ComponentName,
-    val glyph: Glyph?
+    val glyph: Glyph?,
+    /** Changes when the icon pack or a custom look changes, so the icon is drawn again. */
+    val style: String = ""
 ) {
     val key: String = component.flattenToString()
 }
 
 /** [monochrome] bitmaps are alpha masks that are painted silver when drawn. */
 @Immutable
-data class IconBitmap(val image: ImageBitmap, val monochrome: Boolean)
+data class IconBitmap(val image: ImageBitmap, val monochrome: Boolean, val custom: Boolean = false)
 
 class AppRepository(private val context: Context) {
     private val pm: PackageManager = context.packageManager
@@ -48,15 +55,21 @@ class AppRepository(private val context: Context) {
         val glyphs = defaultGlyphPackages()
         val used = HashSet<Glyph>()
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val overrides = Extras.overrides()
+        val pack = Extras.iconPack
         pm.queryIntentActivities(query, 0)
             .filter { it.activityInfo.packageName != context.packageName }
             .map { info ->
                 val pkg = info.activityInfo.packageName
                 val glyph = glyphs[pkg]?.takeIf { used.add(it) }
+                val component = ComponentName(pkg, info.activityInfo.name)
+                val own = overrides[component.flattenToString()]
+                val restyled = pack.isNotEmpty() || own?.glyph?.isNotEmpty() == true || (own?.tint ?: 0) != 0
                 AppEntry(
-                    label = info.loadLabel(pm).toString(),
-                    component = ComponentName(pkg, info.activityInfo.name),
-                    glyph = glyph
+                    label = own?.label?.takeIf { it.isNotEmpty() } ?: info.loadLabel(pm).toString(),
+                    component = component,
+                    glyph = if (restyled) null else glyph,
+                    style = "$pack|${own?.glyph}|${own?.tint}"
                 )
             }
             .sortedBy { it.label.lowercase() }
@@ -86,7 +99,7 @@ class AppRepository(private val context: Context) {
 
     fun cached(app: AppEntry, tinted: Boolean): IconBitmap? = cache.get(cacheKey(app, tinted))
 
-    private fun cacheKey(app: AppEntry, tinted: Boolean) = "${app.key}|$tinted"
+    private fun cacheKey(app: AppEntry, tinted: Boolean) = "${app.key}|$tinted|${app.style}"
 
     suspend fun loadIcon(app: AppEntry, tinted: Boolean): IconBitmap? = withContext(Dispatchers.IO) {
         cached(app, tinted) ?: runCatching { render(app, tinted) }.getOrNull()
@@ -94,10 +107,25 @@ class AppRepository(private val context: Context) {
     }
 
     private fun render(app: AppEntry, tinted: Boolean): IconBitmap {
-        val icon = pm.getActivityIcon(app.component)
+        val own = Extras.overrides()[app.key]
+        val packed = Extras.iconPack.takeIf { it.isNotEmpty() }?.let { IconPacks.icon(context, it, app.component) }
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        if (tinted && Build.VERSION.SDK_INT >= 33 && icon is AdaptiveIconDrawable) {
+        if (own != null && own.glyph.isNotEmpty()) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = sizePx * 0.66f
+                textAlign = Paint.Align.CENTER
+                color = if (own.tint != 0) own.tint else android.graphics.Color.WHITE
+            }
+            canvas.drawText(own.glyph, sizePx / 2f, sizePx / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
+            return IconBitmap(bitmap.asImageBitmap(), monochrome = false, custom = true)
+        }
+        val icon = packed ?: pm.getActivityIcon(app.component).mutate()
+        if (own != null && own.tint != 0) {
+            icon.colorFilter = PorterDuffColorFilter(own.tint, PorterDuff.Mode.MULTIPLY)
+        }
+        val custom = packed != null || (own?.tint ?: 0) != 0
+        if (!custom && tinted && Build.VERSION.SDK_INT >= 33 && icon is AdaptiveIconDrawable) {
             val mono = icon.monochrome
             if (mono != null) {
                 // Adaptive layers are 108 units wide with only the middle 72 visible.
@@ -109,7 +137,7 @@ class AppRepository(private val context: Context) {
         }
         icon.setBounds(0, 0, sizePx, sizePx)
         icon.draw(canvas)
-        return IconBitmap(bitmap.asImageBitmap(), monochrome = false)
+        return IconBitmap(bitmap.asImageBitmap(), monochrome = false, custom = custom)
     }
 
     fun evictAll() = cache.evictAll()

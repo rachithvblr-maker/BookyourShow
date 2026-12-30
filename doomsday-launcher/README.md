@@ -40,12 +40,19 @@ Settings > Set collision time and alert. The planets collide at that time only, 
 ## Gestures
 | Gesture | Action |
 |---|---|
-| Swipe up | Multiverse Index (app drawer) |
-| Swipe left or right | Spin the orbital ring |
-| Slide across the dock | Magnify icons |
-| Hold and drag empty space | Pull the particles |
-| Long-press an app | Radial menu: pin, style, info, hide |
-| Long-press empty space | Edit apps, live wallpaper, settings |
-| Tap or drag empty space | Ripple |
+| Swipe up | App drawer (can be remapped) |
+| Swipe down | Spotlight search (can be remapped) |
+| Swipe left or right across the ring | Spin the ring |
+| Swipe left above or below the ring | Sacred Codex: vitals, switches, screen time, music |
+| Swipe right above or below the ring | Notes, rituals, calculator, converter |
+| Swipe up or down on the core | Change orbit (once you add orbits) |
+| Hold the core, then release | Quick action |
+| Triple tap empty space | Eclipse |
+| Tap the clock 5 times | Hidden Chamber |
+| Pinch / rotate with two fingers | Codex / switch realm (can be remapped) |
+| Long-press an app | Radial menu |
+| Long-press empty space | Edit apps, wallpaper, settings |
+
+Settings > Customization Studio holds sliders, gestures, icon packs, orbits, Focus Mode and backup.
 
 `debug.keystore` is a throwaway debug key kept here so updates install over older builds. Do not use it for store releases.
