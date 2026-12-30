@@ -7,13 +7,11 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-private const val COUNT = 70
-
 /**
  * Orbiting motes with simple physics. Each is sprung towards its own orbit; a finger adds a
  * gravity well, and lifting it throws nearby motes outward. All storage is allocated once.
  */
-class Swarm {
+class Swarm(private val COUNT: Int = 70) {
     private val random = Random(2026)
     private val orbit = FloatArray(COUNT) { 1.08f + random.nextFloat() * 0.85f }
     private val angle = FloatArray(COUNT) { random.nextFloat() * (2f * PI.toFloat()) }

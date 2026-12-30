@@ -18,13 +18,16 @@ data class Peek(
     val text: String,
     val time: Long,
     val clearable: Boolean,
-    val open: PendingIntent?
+    val open: PendingIntent?,
+    val pkg: String
 )
 
 /** The notifications currently showing. Kept in memory only; nothing is stored or sent anywhere. */
 object PeekStore {
     var items by mutableStateOf<List<Peek>>(emptyList())
     var service: PeekService? = null
+    /** Apps with something waiting, for the glow on their icons. */
+    var packages by mutableStateOf<Set<String>>(emptySet())
 
     fun allowed(context: Context): Boolean {
         val own = ComponentName(context, PeekService::class.java)
@@ -46,6 +49,7 @@ class PeekService : NotificationListenerService() {
     override fun onListenerDisconnected() {
         PeekStore.service = null
         PeekStore.items = emptyList()
+        PeekStore.packages = emptySet()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
@@ -55,6 +59,7 @@ class PeekService : NotificationListenerService() {
     private fun refresh() {
         val active = runCatching { activeNotifications }.getOrNull() ?: return
         PeekStore.items = active.mapNotNull(::read).sortedByDescending { it.time }.take(40)
+        PeekStore.packages = active.filter { it.isClearable }.map { it.packageName }.toSet()
     }
 
     private fun read(sbn: StatusBarNotification): Peek? {
@@ -69,6 +74,6 @@ class PeekService : NotificationListenerService() {
         val app = runCatching {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
         }.getOrDefault(sbn.packageName)
-        return Peek(sbn.key, app, title, text, sbn.postTime, sbn.isClearable, note.contentIntent)
+        return Peek(sbn.key, app, title, text, sbn.postTime, sbn.isClearable, note.contentIntent, sbn.packageName)
     }
 }

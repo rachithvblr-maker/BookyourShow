@@ -60,6 +60,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doomsday.launcher.data.AppEntry
+import com.doomsday.launcher.core.Extras
+import com.doomsday.launcher.peek.PeekStore
+import androidx.compose.ui.draw.drawWithContent
 import com.doomsday.launcher.data.AppRepository
 import com.doomsday.launcher.data.Glyph
 import com.doomsday.launcher.data.IconBitmap
@@ -154,7 +157,7 @@ fun AppTile(
                 scaleY = scale
                 translationX = shiftX
                 translationY = shiftY
-                alpha = arrived.coerceIn(0f, 1f)
+                alpha = arrived.coerceIn(0f, 1f) * if (Extras.focused(app.key)) 0.22f else 1f
             }
             .combinedClickable(
                 interactionSource = interaction,
@@ -162,6 +165,15 @@ fun AppTile(
                 onClick = { onLaunch(app, bounds.rect, bounds.point) },
                 onLongClick = { onMenu(app, bounds.point) }
             )
+            .drawWithContent {
+                drawContent()
+                // A turquoise or emerald light on apps with notifications waiting.
+                if (Extras.badges && app.component.packageName in PeekStore.packages) {
+                    val at = Offset(size.width / 2f + 24.dp.toPx(), size.height / 2f - 24.dp.toPx())
+                    drawCircle(Doom.DeepEmerald, 9.dp.toPx(), at, alpha = 0.35f)
+                    drawCircle(Doom.Emerald, 5.dp.toPx(), at)
+                }
+            }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -269,6 +281,7 @@ fun AppIcon(app: AppEntry, tinted: Boolean, repository: AppRepository, modifier:
                     bitmap = it.image,
                     contentDescription = app.label,
                     colorFilter = when {
+                        it.custom -> null
                         it.monochrome -> ColorFilter.tint(Doom.Titanium)
                         tinted -> if (ThemeState.moon) GoldFilter else TitaniumFilter
                         else -> null

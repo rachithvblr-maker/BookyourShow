@@ -5,6 +5,8 @@ import com.doomsday.launcher.ui.ChargingAnimMode
 import com.doomsday.launcher.ui.ThemeState
 import com.doomsday.launcher.incursion.IncursionAlarm
 import android.app.Application
+import com.doomsday.launcher.core.Extras
+import com.doomsday.launcher.core.sensors.Torch
 import com.doomsday.launcher.wallpaper.IncursionScene
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -73,6 +75,8 @@ class DoomsdayApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ThemeState.load(this)
+        Extras.load(this)
+        Torch.load(this)
         glyphTypeface(this)
         IncursionScene.assets = applicationContext.assets
         IncursionAlarm.restore(this)

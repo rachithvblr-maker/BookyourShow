@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
+import com.doomsday.launcher.core.Extras
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -46,7 +47,7 @@ fun rememberAmbientClock(running: Boolean, onFrame: (Float) -> Unit = {}): Float
                         val elapsed = (now - last) / 1_000_000_000f
                         step(elapsed.coerceAtMost(0.033f))
                         // Wraps after 200π seconds, where every sine term lines up again.
-                        time.floatValue = (time.floatValue + elapsed) % 628.3185f
+                        time.floatValue = (time.floatValue + elapsed * Extras.ringSpeed) % 628.3185f
                         last = now
                     }
                 }
@@ -77,8 +78,8 @@ fun rememberTilt(enabled: Boolean): Tilt {
                 val targetX = (event.values[0] / 9.81f).coerceIn(-1f, 1f)
                 // Phones are normally held tilted back, so centre the vertical axis there.
                 val targetY = (event.values[1] / 9.81f - 0.6f).coerceIn(-1f, 1f)
-                val moveX = (targetX - tilt.x.floatValue) * 0.08f
-                val moveY = (targetY - tilt.y.floatValue) * 0.08f
+                val moveX = (targetX * Extras.parallax - tilt.x.floatValue) * 0.08f
+                val moveY = (targetY * Extras.parallax - tilt.y.floatValue) * 0.08f
                 // Ignore sensor noise so a still phone does not keep redrawing.
                 if (abs(moveX) > 0.0015f) tilt.x.floatValue += moveX
                 if (abs(moveY) > 0.0015f) tilt.y.floatValue += moveY

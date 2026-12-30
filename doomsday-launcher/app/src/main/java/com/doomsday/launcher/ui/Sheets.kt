@@ -44,6 +44,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import com.doomsday.launcher.core.Extras
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import android.widget.Toast
@@ -156,10 +160,16 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismiss: () -> Unit) {
+fun SettingsSheet(
+    viewModel: LauncherViewModel,
+    onEditApps: () -> Unit,
+    onStudio: () -> Unit,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
     val prefs = viewModel.prefs
     val view = LocalView.current
+    var seals by remember { mutableIntStateOf(0) }
     GlassSheet(onDismiss) {
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
             // Holding this for two seconds swaps hieroglyphs and readable letters.
@@ -185,6 +195,7 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
                     }
                     .padding(horizontal = 24.dp, vertical = 10.dp)
             )
+            MenuRow("Customization Studio", "Gestures, orbits, backup", onStudio)
             SectionTitle("REALM")
             MenuRow("Switch Realm") { ThemeState.switchRealm() }
             SectionTitle("PERFORMANCE")
@@ -260,11 +271,21 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
             MenuRow("Set as default home app") {
                 context.safeStart(Intent(Settings.ACTION_HOME_SETTINGS))
             }
-            val hidden = viewModel.apps.filter { it.key in prefs.hidden }
+            val hidden = viewModel.apps.filter { it.key in prefs.hidden && it.key !in Extras.vault }
             if (hidden.isNotEmpty()) {
                 SectionTitle("HIDDEN APPS")
                 hidden.forEach { app ->
                     MenuRow(app.label, "Unhide") { prefs.setHidden(app.key, false) }
+                }
+            }
+            // Seven taps on the version opens the secrets lab.
+            val version = remember {
+                runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+            }
+            MenuRow("Version ${version.orEmpty()}", if (Extras.labUnlocked) "Lab open" else null) {
+                if (!Extras.labUnlocked && ++seals >= 7) {
+                    Extras.labUnlocked = true
+                    Toast.makeText(context, "The seal breaks. The lab is in the Studio.", Toast.LENGTH_LONG).show()
                 }
             }
             Spacer(Modifier.height(8.dp))
