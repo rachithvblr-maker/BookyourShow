@@ -1,5 +1,8 @@
 package com.doomsday.launcher.ui
 
+import com.doomsday.launcher.peek.PeekStore
+import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.LinearEasing
 import com.doomsday.launcher.wallpaper.MoonScene
 import com.doomsday.launcher.wallpaper.Wallpaper
 import androidx.compose.foundation.shape.CircleShape
@@ -95,6 +98,8 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
+    var showPeek by remember { mutableStateOf(false) }
+    var startedShut by remember { mutableStateOf(false) }
     var holoAnchor by remember { mutableStateOf<Offset?>(null) }
 
     // These change only when a threshold is crossed, not on every animation frame.
@@ -136,12 +141,15 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     }
 
     fun openApp(app: AppEntry, bounds: Rect, point: Offset) {
+        // A second tap while the doors are moving would start the app twice.
+        if (pulse.isRunning) return
         scope.launch {
             stage.origin = if (point == Offset.Zero) Offset(view.width / 2f, view.height / 2f) else point
             view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             pulse.snapTo(0f)
-            val animation = launch { pulse.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
-            delay(150)
+            val animation = launch { pulse.animateTo(1f, tween(PORTAL_MILLIS, easing = LinearEasing)) }
+            // Start the app as the doors stand open.
+            delay((PORTAL_MILLIS * PORTAL_LAUNCH).toLong())
             val intent = Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(ComponentName(app.component.packageName, app.component.className))
@@ -168,6 +176,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     }
 
     fun openMenu(app: AppEntry, point: Offset) {
+        if (ThemeState.reading) return
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         menuAnchor = point
         menuApp = app
@@ -198,6 +207,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 }
                 Lifecycle.Event.ON_STOP -> {
                     menuApp = null
+                    showPeek = false
                     showSettings = false
                     showEditor = false
                     holoAnchor = null
@@ -216,6 +226,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     LaunchedEffect(viewModel.homeSignal) {
         if (viewModel.homeSignal > 0) {
             menuApp = null
+            showPeek = false
             showEditor = false
             holoAnchor = null
             showSettings = false
@@ -226,6 +237,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
     // A launcher is the root screen, so Back only ever closes overlays.
     BackHandler {
         when {
+            showPeek -> showPeek = false
             menuApp != null -> menuApp = null
             showEditor -> showEditor = false
             holoAnchor != null -> holoAnchor = null
@@ -278,7 +290,11 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 .draggable(
                     orientation = Orientation.Vertical,
                     state = rememberDraggableState { drag(it) },
-                    onDragStopped = { velocity -> settle(velocity) }
+                    onDragStarted = { startedShut = drawer.value < 0.01f },
+                    onDragStopped = { velocity ->
+                        if (startedShut && velocity > 700f && drawer.value < 0.01f) showPeek = true
+                        settle(velocity)
+                    }
                 )
                 .draggable(
                     orientation = Orientation.Horizontal,
@@ -291,6 +307,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 )
                 .pointerInput(Unit) {
                     detectTapGestures(onLongPress = { point ->
+                        if (ThemeState.reading) return@detectTapGestures
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         holoAnchor = point
                     })
@@ -307,7 +324,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
             }
             if (ThemeState.moon) MoonTemple()
             RippleCanvas(ripples)
-            HomeContent(viewModel, orbit, time, ::openApp, ::openMenu)
+            HomeContent(viewModel, orbit, time, ::openApp, ::openMenu) { showPeek = true }
         }
 
         AppDrawer(
@@ -351,55 +368,11 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         }
         if (showEditor) HomeEditor(viewModel) { showEditor = false }
 
-        BreachOverlay(stage)
-    }
-    }
-}
+        if (showPeek) PeekPanel { showPeek = false }
 
-/** Shockwave from the tap point and a silver flash with tinted fringes. */
-@Composable
-private fun BreachOverlay(stage: Stage) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .drawWithCache {
-                val band = 90.dp.toPx()
-                val flash = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.3f to Doom.Emerald.copy(alpha = 0.5f),
-                    0.5f to Color(0xF0F4F7F6),
-                    0.7f to Color(0x808A7CFF),
-                    1f to Color.Transparent,
-                    startY = -band / 2f,
-                    endY = band / 2f
-                )
-                val chroma = if (Build.VERSION.SDK_INT >= 33) ChromaFlash() else null
-                val ring = Stroke(3.dp.toPx())
-                val halo = Stroke(16.dp.toPx())
-                val start = 24.dp.toPx()
-                onDrawBehind {
-                    val p = stage.pulse.value
-                    if (p > 0f && p < 1f) {
-                        val at = stage.origin
-                        val radius = start + size.height * 0.7f * p
-                        val fade = 1f - p
-                        drawCircle(Doom.Emerald, radius, at, alpha = fade, style = ring)
-                        drawCircle(Doom.Emerald, radius * 0.85f, at, alpha = fade * 0.3f, style = halo)
-                        drawCircle(Doom.Titanium, radius * 0.6f, at, alpha = fade * 0.5f, style = ring)
-                        if (Build.VERSION.SDK_INT >= 33 && chroma != null) {
-                            chroma.set(at.x, at.y, radius * 0.72f, fade * fade)
-                            drawRect(chroma.brush)
-                        } else {
-                            translate(top = at.y) {
-                                scale(1f, 0.15f + sin(p * PI.toFloat()), pivot = Offset.Zero) {
-                                    drawRect(flash, Offset(0f, -band / 2f), Size(size.width, band), alpha = fade * fade)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-    )
+        LaunchPortal(stage)
+    }
+    }
 }
 
 @Composable
@@ -408,7 +381,8 @@ private fun HomeContent(
     orbit: OrbitState,
     time: FloatState,
     onLaunch: (AppEntry, Rect, Offset) -> Unit,
-    onMenu: (AppEntry, Offset) -> Unit
+    onMenu: (AppEntry, Offset) -> Unit,
+    onPeek: () -> Unit
 ) {
     val stage = LocalStage.current
     val prefs = viewModel.prefs
@@ -439,19 +413,23 @@ private fun HomeContent(
                 DoomClock(time)
                 BatteryArc(time)
             }
-            // The realm switch, always one tap away.
-            Text(
-                "Switch Realm",
-                color = Doom.Emerald,
-                fontSize = 11.sp,
-                letterSpacing = 3.sp,
-                modifier = Modifier
-                    .align(Alignment.End)
-                    .padding(top = 10.dp, end = 18.dp)
-                    .glass(CircleShape)
-                    .clickable { ThemeState.switchRealm() }
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 18.dp, top = 10.dp, end = 18.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                val pill = Modifier.glass(CircleShape).padding(horizontal = 16.dp, vertical = 8.dp)
+                val waiting = PeekStore.items.size
+                Box(Modifier.clip(CircleShape).clickable { onPeek() }.then(pill)) {
+                    Text(
+                        if (waiting > 0) "Peek $waiting" else "Peek",
+                        color = Doom.Titanium, fontSize = 11.sp, letterSpacing = 3.sp
+                    )
+                }
+                // The realm switch, always one tap away.
+                Box(Modifier.clip(CircleShape).clickable { ThemeState.switchRealm() }.then(pill)) {
+                    Text("Switch Realm", color = Doom.Emerald, fontSize = 11.sp, letterSpacing = 3.sp)
+                }
+            }
             Spacer(Modifier.weight(1f))
             if (prefs.showEmblem) {
                 Text(

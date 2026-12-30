@@ -58,6 +58,10 @@ class ChargingPickerActivity : ComponentActivity() {
     @Composable
     private fun Picker() {
         val store = remember { getSharedPreferences("doomsday", Context.MODE_PRIVATE) }
+        if (com.doomsday.launcher.ui.ThemeState.moon) {
+            MoonPicker()
+            return
+        }
         var chosen by remember { mutableStateOf(ChargeStyle.of(store.getString("chargeStyle", null))) }
 
         Column(Modifier.fillMaxSize().background(Color(0xFF040605)).systemBarsPadding().padding(16.dp)) {
@@ -139,6 +143,75 @@ class ChargingPickerActivity : ComponentActivity() {
                 BasicText("PREVIEW ON FULL SCREEN", style = TextStyle(Silver, 13.sp))
             }
         }
+    }
+
+    @Composable
+    private fun MoonPicker() {
+        val store = remember { getSharedPreferences("doomsday", Context.MODE_PRIVATE) }
+        var chosen by remember { mutableStateOf(MoonStyle.of(store.getString("moonStyle", null))) }
+        Column(Modifier.fillMaxSize().background(Color(0xFF0B0D12)).systemBarsPadding().padding(16.dp)) {
+            BasicText("CHARGING ANIMATIONS", style = TextStyle(Silver, 18.sp, letterSpacing = 3.sp))
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.weight(1f).padding(top = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(MoonStyle.entries, key = { it.id }) { style ->
+                    val on = style == chosen
+                    Column(
+                        Modifier.clickable {
+                            chosen = style
+                            store.edit().putString("moonStyle", style.id).apply()
+                        },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        val image by produceState<ImageBitmap?>(null, style) {
+                            value = withContext(Dispatchers.Default) { moonThumbnail(style) }
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.62f)
+                                .border(if (on) 2.dp else 1.dp, if (on) Emerald else Silver.copy(alpha = 0.25f))
+                        ) {
+                            image?.let {
+                                Image(it, null, Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Crop)
+                            }
+                        }
+                        BasicText(
+                            style.label,
+                            style = TextStyle(if (on) Emerald else Silver, 13.sp),
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .border(1.dp, Emerald)
+                    .clickable { startActivity(Intent(this@ChargingPickerActivity, ChargingActivity::class.java)) }
+                    .padding(vertical = 13.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                BasicText("PREVIEW ON FULL SCREEN", style = TextStyle(Silver, 13.sp))
+            }
+        }
+    }
+
+    private fun moonThumbnail(style: MoonStyle): ImageBitmap {
+        val width = 360
+        val height = 580
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val density = resources.displayMetrics.density * width / resources.displayMetrics.widthPixels
+        if (style == MoonStyle.KHEPRI) {
+            MoonCharge().also { it.build(width.toFloat(), height.toFloat(), density) }.draw(Canvas(bitmap), 3.3f, 68)
+        } else {
+            MoonScenes().also { it.build(width.toFloat(), height.toFloat(), density) }.draw(style, Canvas(bitmap), 3.3f, 68)
+        }
+        return bitmap.asImageBitmap()
     }
 
     private fun thumbnail(style: ChargeStyle): ImageBitmap {

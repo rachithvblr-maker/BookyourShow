@@ -1,5 +1,14 @@
 package com.doomsday.launcher.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import android.content.Context
 import android.graphics.Typeface
 import androidx.compose.runtime.Composable
@@ -30,6 +39,34 @@ fun glyphTypeface(context: Context): Typeface =
     typeface ?: (runCatching { ResourcesCompat.getFont(context, R.font.noto_sans_egyptian_hieroglyphs) }
         .getOrNull() ?: Typeface.DEFAULT).also { typeface = it }
 
+private const val READ_AFTER = 180L
+
+/**
+ * Shows readable words while a finger rests on the text. Letting go after a read does not also
+ * count as a tap on whatever is underneath.
+ */
+fun Modifier.pressToRead(onRead: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        val early = withTimeoutOrNull(READ_AFTER) {
+            waitForUpOrCancellation()
+            true
+        }
+        if (early != null) return@awaitEachGesture
+        onRead(true)
+        ThemeState.reading = true
+        try {
+            do {
+                val event = awaitPointerEvent()
+                event.changes.forEach { if (it.changedToUp()) it.consume() }
+            } while (event.changes.any { it.pressed })
+        } finally {
+            onRead(false)
+            ThemeState.reading = false
+        }
+    }
+}
+
 /** Stands in for Material's Text so every label follows the active realm. */
 @Composable
 fun Text(
@@ -44,11 +81,13 @@ fun Text(
     overflow: TextOverflow = TextOverflow.Clip,
     maxLines: Int = Int.MAX_VALUE
 ) {
-    val glyphs = ThemeState.glyphs
+    var read by remember { mutableStateOf(false) }
+    val realm = ThemeState.glyphs
+    val glyphs = realm && !read
     androidx.compose.material3.Text(
-        tr(text),
+        if (glyphs) tr(text) else text,
         // Screen readers still hear the real name.
-        modifier = if (glyphs) modifier.semantics { contentDescription = text } else modifier,
+        modifier = if (realm) modifier.semantics { contentDescription = text }.pressToRead { read = it } else modifier,
         color = color,
         fontSize = fontSize,
         fontWeight = if (glyphs) null else fontWeight,
@@ -63,10 +102,12 @@ fun Text(
 
 @Composable
 fun BasicText(text: String, modifier: Modifier = Modifier, style: TextStyle = TextStyle.Default) {
-    val glyphs = ThemeState.glyphs
+    var read by remember { mutableStateOf(false) }
+    val realm = ThemeState.glyphs
+    val glyphs = realm && !read
     androidx.compose.foundation.text.BasicText(
-        tr(text),
-        modifier = if (glyphs) modifier.semantics { contentDescription = text } else modifier,
+        if (glyphs) tr(text) else text,
+        modifier = if (realm) modifier.semantics { contentDescription = text }.pressToRead { read = it } else modifier,
         style = if (glyphs) style.copy(fontFamily = GlyphFont, letterSpacing = 1.sp) else style
     )
 }

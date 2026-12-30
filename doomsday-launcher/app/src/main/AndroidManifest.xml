@@ -70,6 +70,17 @@
                 android:resource="@xml/doomsday_wallpaper" />
         </service>
 
+        <!-- Off until the person allows notification access. -->
+        <service
+            android:name=".peek.PeekService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".charging.ChargingActivity"
             android:excludeFromRecents="true"

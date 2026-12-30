@@ -37,7 +37,11 @@ private const val CRIMSON = 0xFFFF2D55.toInt()
 
 /** Energy streams into the core, which fills with plasma up to the battery level. */
 class ChargingView(context: Context, private val moon: Boolean = moonChosen()) : View(context) {
-    private val moonShow = if (moon) MoonCharge() else null
+    private val moonStyle = MoonStyle.of(
+        context.getSharedPreferences("doomsday", Context.MODE_PRIVATE).getString("moonStyle", null)
+    )
+    private val moonShow = if (moon && moonStyle == MoonStyle.KHEPRI) MoonCharge() else null
+    private val moonScenes = if (moon && moonStyle != MoonStyle.KHEPRI) MoonScenes() else null
     private val random = Random(77)
     private val moteAngle = FloatArray(MOTES) { random.nextFloat() * TWO_PI }
     private val motePhase = FloatArray(MOTES) { random.nextFloat() }
@@ -122,6 +126,7 @@ class ChargingView(context: Context, private val moon: Boolean = moonChosen()) :
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         art?.build(w.toFloat(), h.toFloat(), density)
         moonShow?.build(w.toFloat(), h.toFloat(), density)
+        moonScenes?.build(w.toFloat(), h.toFloat(), density)
         if (ThemeState.glyphs) caption.typeface = glyphTypeface(context)
         core = min(w * 0.27f, h * 0.15f)
         val cx = w / 2f
@@ -159,8 +164,9 @@ class ChargingView(context: Context, private val moon: Boolean = moonChosen()) :
 
     override fun onDraw(canvas: Canvas) {
         val t = (SystemClock.uptimeMillis() - born) / 1000f
-        if (moonShow != null) {
-            moonShow.draw(canvas, t, level)
+        if (moon) {
+            moonShow?.draw(canvas, t, level)
+            moonScenes?.draw(moonStyle, canvas, t, level)
             drawReadout(canvas)
             if (isShown) postInvalidateOnAnimation()
             return

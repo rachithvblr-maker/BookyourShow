@@ -1,5 +1,8 @@
 package com.doomsday.launcher
 
+import com.doomsday.launcher.ui.PortalArt
+import com.doomsday.launcher.charging.MoonScenes
+import com.doomsday.launcher.charging.MoonStyle
 import com.doomsday.launcher.ui.HieroglyphTimeFormatter
 import com.doomsday.launcher.ui.ThemeMode
 import java.util.concurrent.TimeUnit
@@ -164,5 +167,20 @@ class PreviewTest {
         shots.forEachIndexed { i, shot -> canvas.drawBitmap(shot, (i * shots[0].width).toFloat(), 0f, null) }
         val folder = File("build/previews").apply { mkdirs() }
         File(folder, "home.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Every Egyptian charging show, and the app doorway in both realms. */
+    @Test
+    fun egypt() {
+        glyphTypeface(RuntimeEnvironment.getApplication())
+        val styles = MoonStyle.entries.filter { it != MoonStyle.KHEPRI }
+        sheet("egypt", styles.flatMap { listOf("${it.label} 15", "${it.label} 90") }) { i, canvas ->
+            val scenes = MoonScenes().also { it.build(W.toFloat(), H.toFloat(), 1f) }
+            scenes.draw(styles[i / 2], canvas, 3.3f, if (i % 2 == 0) 15 else 90)
+        }
+        val moments = listOf(0.2f, 0.45f, 0.55f, 0.75f, 0.9f)
+        sheet("portal", listOf(true, false).flatMap { moon -> moments.map { "$moon $it" } }) { i, canvas ->
+            PortalArt().draw(canvas, W.toFloat(), H.toFloat(), 1f, moments[i % 5], i < 5)
+        }
     }
 }

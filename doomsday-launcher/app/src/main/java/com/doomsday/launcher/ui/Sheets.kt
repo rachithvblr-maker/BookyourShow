@@ -215,11 +215,9 @@ fun SettingsSheet(viewModel: LauncherViewModel, onEditApps: () -> Unit, onDismis
                 context.safeStart(Intent(context, IncursionActivity::class.java))
             }
             SectionTitle("CHARGING")
-            // The animation styles belong to the Doomsday realm only.
-            if (!ThemeState.moon) {
-                MenuRow("Choose charging animation and sound") {
-                    context.safeStart(Intent(context, ChargingPickerActivity::class.java))
-                }
+            // The picker offers only the styles of the realm in use.
+            MenuRow("Choose charging animation") {
+                context.safeStart(Intent(context, ChargingPickerActivity::class.java))
             }
             ToggleRow(
                 if (ThemeState.moon) "Egyptian charging animation" else "Doomsday charging animation",

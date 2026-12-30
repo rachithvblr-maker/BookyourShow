@@ -27,6 +27,8 @@ object ThemeState {
             moon -> ChargingAnimMode.MOON_KNIGHT_ONLY
             else -> ChargingAnimMode.DOOMSDAY_ONLY
         }
+    /** True while a finger is reading a label, so long presses underneath stay quiet. */
+    var reading = false
     /** A realm waiting for the blade transition to reveal it. */
     var pending by mutableStateOf<ThemeMode?>(null)
     var revision by mutableIntStateOf(0)
