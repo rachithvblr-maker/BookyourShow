@@ -39,6 +39,12 @@ import com.doomsday.launcher.LauncherViewModel
 import com.doomsday.launcher.data.AppEntry
 import com.doomsday.launcher.core.Extras
 import kotlinx.coroutines.flow.drop
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import com.doomsday.launcher.audio.RealmSoundEngine
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlin.random.Random
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -46,8 +52,8 @@ import kotlin.math.sin
 
 /** Core radius, ring radii and centre height, as fractions of the screen. */
 const val CORE = 0.21f
-private const val RING_X = 0.385f
-private const val RING_Y = 0.21f
+const val RING_X = 0.385f
+const val RING_Y = 0.21f
 const val CORE_HEIGHT = 0.43f
 
 /**
@@ -56,7 +62,23 @@ const val CORE_HEIGHT = 0.43f
  */
 class OrbitState {
     val position = Animatable(0f)
+    /** How far the apps are thrown outwards by a shake, 0 to 1. */
+    val scatter = Animatable(0f)
     var count = 0
+
+    /** A shake spins the wheel to a random app, flinging the pods out on the way. */
+    suspend fun scramble() = coroutineScope {
+        if (count < 2) return@coroutineScope
+        val jump = (count + Random.nextInt(1, count)) * if (Random.nextBoolean()) 1 else -1
+        launch {
+            scatter.animateTo(1f, tween(180))
+            scatter.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 180f))
+        }
+        position.animateTo(
+            (position.value.roundToInt() + jump).toFloat(),
+            spring(dampingRatio = 0.72f, stiffness = 55f)
+        )
+    }
 
     /** Pixels of finger travel that advance the ring by one app. */
     private fun travel(width: Float): Float =
@@ -100,6 +122,7 @@ fun OrbitRing(
     LaunchedEffect(orbit) {
         snapshotFlow { orbit.position.value.roundToInt() }.drop(1).collect {
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            RealmSoundEngine.click(view.context)
         }
     }
     val front by remember(orbit, count) {
@@ -151,11 +174,18 @@ fun OrbitRing(
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 24.dp)
+                // With extra orbits, tapping the name moves to the next one.
+                modifier = Modifier
+                    .clickable(enabled = Extras.rings.isNotEmpty()) {
+                        Extras.ringIndex = (Extras.ringIndex + 1) % (Extras.rings.size + 1)
+                    }
+                    .padding(horizontal = 24.dp, vertical = 6.dp)
             )
             OrbitTrack(time, near = false)
             OrbitTrack(time, near = true)
             if (ThemeState.moon) PodCartouche() else Reticle(time)
+            WheelTrails(orbit, time)
+            RealmRim(time)
         }
     ) { measurables, constraints ->
         val width = constraints.maxWidth
@@ -173,36 +203,49 @@ fun OrbitRing(
         val nearTrack = measurables[count + 4].measure(full)
         val reticleSize = 104.dp.roundToPx()
         val reticle = measurables[count + 5].measure(Constraints.fixed(reticleSize, reticleSize))
+        val trails = measurables[count + 6].measure(full)
+        val rim = measurables[count + 7].measure(full)
+        val spot = Spot()
 
         layout(width, height) {
             val cx = width / 2f
             val cy = height * CORE_HEIGHT
-            val ringX = width * RING_X
             val ringY = width * RING_Y * Extras.ringTilt
             val position = orbit.position.value
+            val piece = Centerpiece.current
+            val scatter = orbit.scatter.value
 
             core.placeWithLayer((cx - coreSize / 2f).roundToInt(), (cy - coreSize / 2f).roundToInt(), 0f)
             pool.placeWithLayer((cx - pool.width / 2f).roundToInt(), (cy + ringY * 0.72f).roundToInt(), 0.5f)
 
+            rim.place(0, 0, -2.5f)
             farTrack.place(0, 0, -2f)
+            trails.place(0, 0, -1.6f)
             nearTrack.place(0, 0, 0.01f)
             if (count > 0) {
-                reticle.place((cx - reticleSize / 2f).roundToInt(), (cy + ringY - reticleSize / 2f).roundToInt(), 0.6f)
+                piece.spot(0f, count, width.toFloat(), height.toFloat(), spot)
+                reticle.place(
+                    (spot.x - reticleSize / 2f).roundToInt(), (spot.y - reticleSize / 2f).roundToInt(), 1.05f
+                )
             }
 
             tiles.forEachIndexed { index, tile ->
-                val theta = (index - position) * 2f * PI.toFloat() / count
-                val depth = cos(theta)
-                val near = (depth + 1f) / 2f
-                val x = cx + sin(theta) * ringX - tileSize / 2f
-                val y = cy + depth * ringY - tileSize / 2f
-                tile.placeWithLayer(x.roundToInt(), y.roundToInt(), depth) {
-                    val scale = 0.6f + 0.65f * near * near * near
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = 0.4f + 0.6f * near
+                piece.spot(index - position, count, width.toFloat(), height.toFloat(), spot)
+                // Faded helix pods are left out, so they cannot be tapped unseen.
+                if (spot.alpha < 0.05f) return@forEachIndexed
+                val throwOut = 1f + scatter * if (index % 2 == 0) 0.22f else -0.3f
+                val x = cx + (spot.x - cx) * throwOut - tileSize / 2f
+                val y = cy + (spot.y - cy) * throwOut - tileSize / 2f
+                val size = spot.scale
+                val fade = spot.alpha
+                val turn = spot.turn
+                tile.placeWithLayer(x.roundToInt(), y.roundToInt(), spot.depth) {
+                    scaleX = size
+                    scaleY = size
+                    alpha = fade
                     compositingStrategy = CompositingStrategy.ModulateAlpha
-                    rotationY = -sin(theta) * 32f
+                    rotationY = turn
+                    rotationZ = scatter * if (index % 2 == 0) 24f else -24f
                     cameraDistance = 12f * density
                 }
             }
@@ -226,8 +269,22 @@ private fun OrbitTrack(time: FloatState, near: Boolean) {
             val line = Stroke(1.2.dp.toPx())
             val soft = Stroke(6.dp.toPx())
             val dot = 3.dp.toPx()
+            val radar = RadarArt(cx, cy, size.width * 0.36f)
+            val helix = helixPath(size.width, size.height)
             onDrawBehind {
                 val strength = if (near) 1f else 0.4f
+                val piece = Centerpiece.current
+                if (piece == Centerpiece.HELIX_ARC) {
+                    if (!near) {
+                        drawPath(helix, Doom.Emerald, alpha = 0.10f, style = soft)
+                        drawPath(helix, Doom.Emerald, alpha = 0.40f, style = line)
+                    }
+                    return@onDrawBehind
+                }
+                if (piece == Centerpiece.ECLIPSE_RADAR) {
+                    if (!near) radar.draw(this, time.floatValue)
+                    return@onDrawBehind
+                }
                 drawArc(Doom.Emerald, start, 180f, false, topLeft, box, alpha = 0.10f * strength, style = soft)
                 drawArc(Doom.Emerald, start, 180f, false, topLeft, box, alpha = 0.45f * strength, style = line)
                 val head = time.floatValue * 1.1f

@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- egyptian_charge is optional and looked up by name, so shrinking must not drop it. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/egyptian_charge" />
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/egyptian_charge,@raw/doomsday_theme" />

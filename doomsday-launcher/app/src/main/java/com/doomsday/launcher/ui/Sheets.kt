@@ -48,6 +48,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import com.doomsday.launcher.core.Extras
+import com.doomsday.launcher.core.gestures.GestureAction
+import com.doomsday.launcher.ui.panels.Dial
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import android.widget.Toast
@@ -197,7 +199,27 @@ fun SettingsSheet(
             )
             MenuRow("Customization Studio", "Gestures, orbits, backup", onStudio)
             SectionTitle("REALM")
-            MenuRow("Switch Realm") { ThemeState.switchRealm() }
+            if (ThemeState.locked) MenuRow("Moon Knight until 8 AM") {}
+            else MenuRow("Switch Realm") { ThemeState.switchRealm() }
+            SectionTitle("SOUND")
+            ToggleRow("Doomsday Audio", Extras.doomAudio) { Extras.doomAudio = it }
+            ToggleRow("Moon Knight Audio", Extras.moonAudio) { Extras.moonAudio = it }
+            ToggleRow("Wheel Clicks", Extras.wheelClicks) { Extras.wheelClicks = it }
+            ToggleRow("Doomsday reactor cue", Extras.doomCue) { Extras.doomCue = it }
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                Dial("Doomsday volume", Extras.doomVolume, 0f..1f) { Extras.doomVolume = it }
+                Dial("Moon Knight volume", Extras.moonVolume, 0f..1f) { Extras.moonVolume = it }
+                Dial("Click volume", Extras.clickVolume, 0f..1f) { Extras.clickVolume = it }
+            }
+            SectionTitle("WHEEL")
+            Centerpiece.entries.forEach { piece ->
+                MenuRow(piece.label, if (Centerpiece.current == piece) "On" else null) { Extras.centerpiece = piece.name }
+            }
+            ToggleRow("Shake to shuffle", Extras.shake) { Extras.shake = it }
+            MenuRow("Swipe down from the top", GestureAction.of(Extras.swipeDown).label) {
+                val all = GestureAction.entries
+                Extras.swipeDown = all[(all.indexOf(GestureAction.of(Extras.swipeDown)) + 1) % all.size].name
+            }
             SectionTitle("PERFORMANCE")
             Row(Modifier.padding(horizontal = 18.dp)) {
                 PerformanceMode.entries.forEach { mode ->

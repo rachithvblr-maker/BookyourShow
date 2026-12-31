@@ -8,6 +8,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.doomsday.launcher.audio.RealmSoundEngine
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import com.doomsday.launcher.boot.IntroManager
 import com.doomsday.launcher.ui.RealmBlade
@@ -25,6 +31,15 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         if (savedInstanceState == null) IntroManager.playIfDue(this)
+        // Watches the clock while the launcher is on screen, so 6 pm arrives on time.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    ThemeState.enforce(this@MainActivity, animate = true)
+                    delay(60_000L - System.currentTimeMillis() % 60_000L + 100L)
+                }
+            }
+        }
         setContent {
             DoomsdayTheme {
                 LaunchedEffect(viewModel.prefs.mode) { applyRefreshRate(viewModel.prefs.mode) }
@@ -33,6 +48,16 @@ class MainActivity : ComponentActivity() {
                 RealmBlade()
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ThemeState.enforce(this)
+    }
+
+    override fun onStop() {
+        RealmSoundEngine.stopCue()
+        super.onStop()
     }
 
     override fun onResume() {

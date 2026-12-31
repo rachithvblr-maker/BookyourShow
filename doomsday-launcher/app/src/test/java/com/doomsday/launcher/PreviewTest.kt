@@ -24,6 +24,10 @@ import com.doomsday.launcher.charging.ChargeStyle
 import com.doomsday.launcher.wallpaper.IncursionScene
 import com.doomsday.launcher.wallpaper.Wallpaper
 import com.doomsday.launcher.wallpaper.Worlds
+import com.doomsday.launcher.core.Extras
+import com.doomsday.launcher.ui.Centerpiece
+import com.doomsday.launcher.ui.RealmClock
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -151,9 +155,15 @@ class PreviewTest {
     fun home() {
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("doomsday", 0).edit().putBoolean("boot", false).commit()
-        // A fresh screen for each realm, as the test clock does not drive recomposition.
-        val shots = ThemeMode.entries.map { realm ->
+        // Daytime, so the evening curfew does not refuse the Doomsday realm.
+        RealmClock.hour = { 12 }
+        // A fresh screen for each realm and wheel shape.
+        val looks = ThemeMode.entries.flatMap { realm -> Centerpiece.entries.map { realm to it } }
+        val shots = looks.map { (realm, piece) ->
             ThemeState.commit(context, realm)
+            Extras.load(context)
+            Extras.onboarded = true
+            Extras.centerpiece = piece.name
             val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
             repeat(60) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS) }
             val view = controller.get().window.decorView
@@ -182,5 +192,28 @@ class PreviewTest {
         sheet("portal", listOf(true, false).flatMap { moon -> moments.map { "$moon $it" } }) { i, canvas ->
             PortalArt().draw(canvas, W.toFloat(), H.toFloat(), 1f, moments[i % 5], i < 5)
         }
+    }
+
+    @Test
+    fun curfew() {
+        assertEquals(
+            listOf(true, true, false, false, true, true),
+            listOf(0, 7, 8, 17, 18, 23).map { RealmClock.locks(it) }
+        )
+        val context = RuntimeEnvironment.getApplication()
+        RealmClock.hour = { 12 }
+        ThemeState.commit(context, ThemeMode.DOOMSDAY)
+        assertEquals(ThemeMode.DOOMSDAY, ThemeState.mode)
+        RealmClock.hour = { 18 }
+        ThemeState.enforce(context)
+        assertEquals(ThemeMode.MOON_KNIGHT, ThemeState.mode)
+        ThemeState.commit(context, ThemeMode.DOOMSDAY)
+        ThemeState.switchRealm()
+        assertEquals(ThemeMode.MOON_KNIGHT, ThemeState.mode)
+        assertEquals(null, ThemeState.pending)
+        RealmClock.hour = { 8 }
+        ThemeState.enforce(context)
+        ThemeState.commit(context, ThemeMode.DOOMSDAY)
+        assertEquals(ThemeMode.DOOMSDAY, ThemeState.mode)
     }
 }

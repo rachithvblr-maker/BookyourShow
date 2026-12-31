@@ -11,6 +11,17 @@ enum class ThemeMode { MOON_KNIGHT, DOOMSDAY }
 /** Only one charging show can ever be chosen, so the two never overlap. */
 enum class ChargingAnimMode { OFF, MOON_KNIGHT_ONLY, DOOMSDAY_ONLY }
 
+/** From 6 pm to 8 am the launcher stays in the Moon Knight realm. */
+object RealmClock {
+    const val UNLOCK_HOUR = 8
+    const val LOCK_HOUR = 18
+
+    /** The hour of the day; replaced in tests. */
+    var hour: () -> Int = { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+
+    fun locks(hour: Int) = hour >= LOCK_HOUR || hour < UNLOCK_HOUR
+}
+
 /** The active realm, readable from Compose, canvas views and the wallpaper service. */
 object ThemeState {
     var mode by mutableStateOf(ThemeMode.MOON_KNIGHT)
@@ -34,6 +45,10 @@ object ThemeState {
     var revision by mutableIntStateOf(0)
         private set
 
+    /** True while the evening curfew holds the Moon realm. */
+    var locked by mutableStateOf(false)
+        private set
+
     val moon get() = mode == ThemeMode.MOON_KNIGHT
     val glyphs get() = moon && !latin
 
@@ -49,15 +64,30 @@ object ThemeState {
                 val cut = entry.lastIndexOf('\t')
                 if (cut < 0) null else entry.substring(0, cut) to (entry.substring(cut + 1).toIntOrNull() ?: 0)
             }.toMap()
+        enforce(context)
+    }
+
+    /**
+     * Applies the curfew. With [animate] the change to Moon is left to the blade
+     * transition, for when the launcher is on screen.
+     */
+    fun enforce(context: Context, animate: Boolean = false) {
+        locked = RealmClock.locks(RealmClock.hour())
+        if (!locked) return
+        if (pending == ThemeMode.DOOMSDAY) pending = null
+        if (mode == ThemeMode.MOON_KNIGHT) return
+        if (animate) pending = ThemeMode.MOON_KNIGHT else commit(context, ThemeMode.MOON_KNIGHT)
     }
 
     fun commit(context: Context, value: ThemeMode) {
+        if (value == ThemeMode.DOOMSDAY && RealmClock.locks(RealmClock.hour())) return
         mode = value
         store(context).edit().putString("realm", value.name).apply()
     }
 
     /** Starts the blade transition towards the other realm. */
     fun switchRealm() {
+        if (moon && RealmClock.locks(RealmClock.hour())) return
         if (pending == null) pending = if (moon) ThemeMode.DOOMSDAY else ThemeMode.MOON_KNIGHT
     }
 

@@ -10,7 +10,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 
 enum class GestureAction(val label: String) {
-    NONE("Nothing"),
+    NONE("Off"),
     DRAWER("App drawer"),
     SEARCH("Spotlight search"),
     NOTIFICATIONS("Notification peek"),

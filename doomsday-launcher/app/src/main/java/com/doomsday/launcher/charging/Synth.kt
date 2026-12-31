@@ -86,7 +86,7 @@ class Synth(private val seconds: Float) {
     }
 
     /** Plays on a background thread. */
-    fun play(usage: Int = AudioAttributes.USAGE_ASSISTANCE_SONIFICATION) {
+    fun play(usage: Int = AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, volume: Float = 1f) {
         Thread {
             runCatching {
                 val samples = finish()
@@ -109,6 +109,7 @@ class Synth(private val seconds: Float) {
                     .build()
                 try {
                     track.write(samples, 0, samples.size)
+                    track.setVolume(volume)
                     track.play()
                     SystemClock.sleep((seconds * 1000).toLong() + 200L)
                 } finally {

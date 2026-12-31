@@ -110,6 +110,7 @@ class DoomsdayWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(isVisible: Boolean) {
             visible = isVisible
+            if (isVisible) ThemeState.enforce(this@DoomsdayWallpaperService)
             val choreographer = Choreographer.getInstance()
             choreographer.removeFrameCallback(this)
             if (isVisible) {

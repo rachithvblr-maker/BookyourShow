@@ -1,6 +1,5 @@
 package com.doomsday.launcher.ui
 
-import com.doomsday.launcher.peek.PeekStore
 import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,12 +23,9 @@ import com.doomsday.launcher.ui.settings.Studio
 import com.doomsday.launcher.ui.vault.HiddenVault
 import kotlinx.coroutines.Job
 import kotlin.math.abs
-import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.LinearEasing
 import com.doomsday.launcher.wallpaper.MoonScene
 import com.doomsday.launcher.wallpaper.Wallpaper
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.clickable
 import com.doomsday.launcher.wallpaper.WALL_LAUNCHER
 import com.doomsday.launcher.wallpaper.WallpaperPickerActivity
 import android.app.ActivityOptions
@@ -106,6 +102,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 private const val BLUR_STEPS = 6
+/** The top part of the screen, where swiping down is listened for. */
+private const val HEADER = 0.2f
 
 @Composable
 fun LauncherRoot(viewModel: LauncherViewModel) {
@@ -244,7 +242,12 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
             GestureAction.CODEX -> page = Panel.CODEX
             GestureAction.NOTES -> page = Panel.NOTES
             GestureAction.FLASHLIGHT -> Torch.toggle(view.context)
-            GestureAction.SWITCH_REALM -> ThemeState.switchRealm()
+            GestureAction.SWITCH_REALM ->
+                if (ThemeState.locked && ThemeState.moon) {
+                    Toast.makeText(view.context, "Moon Knight until 8 AM", Toast.LENGTH_SHORT).show()
+                } else {
+                    ThemeState.switchRealm()
+                }
             GestureAction.SETTINGS -> showSettings = true
         }
     }
@@ -271,7 +274,9 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         }
         taps.job = scope.launch {
             delay(320)
-            if (taps.count == 2) perform(GestureAction.of(Extras.doubleTap))
+            // On the core a double tap changes the centrepiece.
+            if (taps.count == 2 && taps.onCore) Centerpiece.next()
+            else if (taps.count == 2) perform(GestureAction.of(Extras.doubleTap))
             taps.count = 0
         }
     }
@@ -408,22 +413,18 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                 .draggable(
                     orientation = Orientation.Vertical,
                     state = rememberDraggableState {
-                        // A swipe on the core turns orbits; a remapped swipe up leaves the drawer alone.
-                        val orbiting = taps.onCore && Extras.rings.isNotEmpty() && drawer.value < 0.01f
-                        if (!orbiting && (drawer.value > 0.01f || Extras.swipeUp == GestureAction.DRAWER.name)) drag(it)
-                        else taps.dy += it
+                        // A drag that starts on the wheel only ever spins the wheel.
+                        if (drawer.value > 0.01f) drag(it)
+                        else if (taps.onRing) scope.launch { orbit.drag(it, view.width.toFloat()) }
+                        else if (!taps.inHeader && Extras.swipeUp == GestureAction.DRAWER.name) drag(it)
                     },
-                    onDragStarted = {
-                        startedShut = drawer.value < 0.01f
-                        taps.dy = 0f
-                    },
+                    onDragStarted = { startedShut = drawer.value < 0.01f },
                     onDragStopped = { velocity ->
-                        if (taps.onCore && startedShut && Extras.rings.isNotEmpty() && abs(velocity) > 300f) {
-                            val orbits = Extras.rings.size + 1
-                            Extras.ringIndex = (Extras.ringIndex + if (velocity < 0) 1 else orbits - 1) % orbits
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        if (startedShut && taps.onRing && drawer.value < 0.01f) {
+                            scope.launch { orbit.fling(velocity, view.width.toFloat()) }
                         } else if (startedShut && velocity > 700f && drawer.value < 0.01f) {
-                            perform(GestureAction.of(Extras.swipeDown))
+                            // Swiping down works from the top of the screen only.
+                            if (taps.inHeader) perform(GestureAction.of(Extras.swipeDown))
                         } else if (startedShut && velocity < -700f && Extras.swipeUp != GestureAction.DRAWER.name) {
                             perform(GestureAction.of(Extras.swipeUp))
                         } else if (drawer.value > 0.01f) {
@@ -453,7 +454,8 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val core = Offset(size.width / 2f, size.height * CORE_HEIGHT)
                         taps.onCore = (down.position - core).getDistance() < size.width * CORE * 1.1f
-                        taps.onRing = abs(down.position.y - core.y) < size.width * 0.32f
+                        taps.onRing = Centerpiece.current.holds(down.position, size.width.toFloat(), size.height.toFloat())
+                        taps.inHeader = down.position.y < size.height * HEADER
                     }
                 }
                 .pointerInput(Unit) {
@@ -501,8 +503,14 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
             if (tint != 0L) Box(Modifier.fillMaxSize().background(Color(tint.toInt())))
             RippleCanvas(ripples)
             CoreCharge(charge.asState())
-            HomeContent(viewModel, orbit, time, ::openApp, ::openMenu, { page = it }) { showPeek = true }
+            HomeContent(viewModel, orbit, time, ::openApp, ::openMenu) { page = it }
             if (Extras.wireframe) Wireframe()
+            ShakeToShuffle(
+                enabled = Extras.shake && !saver && !drawerOpen.value && page == Panel.NONE && !showSettings
+            ) {
+                Haptics.pattern(context, longArrayOf(0, 40, 50, 30, 50, 60))
+                scope.launch { orbit.scramble() }
+            }
         }
 
         AppDrawer(
@@ -585,8 +593,7 @@ private fun HomeContent(
     time: FloatState,
     onLaunch: (AppEntry, Rect, Offset) -> Unit,
     onMenu: (AppEntry, Offset) -> Unit,
-    onPage: (Panel) -> Unit,
-    onPeek: () -> Unit
+    onPage: (Panel) -> Unit
 ) {
     val stage = LocalStage.current
     val prefs = viewModel.prefs
@@ -637,34 +644,6 @@ private fun HomeContent(
                 ) { DoomClock(time) }
                 BatteryArc(time)
             }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 18.dp, top = 10.dp, end = 18.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                val pill = Modifier.glass(CircleShape).padding(horizontal = 16.dp, vertical = 8.dp)
-                val waiting = PeekStore.items.size
-                Box(Modifier.clip(CircleShape).clickable { onPeek() }.then(pill)) {
-                    Text(
-                        if (waiting > 0) "Peek $waiting" else "Peek",
-                        color = Doom.Titanium, fontSize = 11.sp, letterSpacing = 3.sp
-                    )
-                }
-                // The realm switch, always one tap away.
-                Box(Modifier.clip(CircleShape).clickable { ThemeState.switchRealm() }.then(pill)) {
-                    Text("Switch Realm", color = Doom.Emerald, fontSize = 11.sp, letterSpacing = 3.sp)
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 18.dp, top = 8.dp, end = 18.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                val pill = Modifier.glass(CircleShape).padding(horizontal = 16.dp, vertical = 8.dp)
-                listOf("Codex" to Panel.CODEX, "Search" to Panel.SEARCH, "Notes" to Panel.NOTES).forEach { (name, to) ->
-                    Box(Modifier.clip(CircleShape).clickable { onPage(to) }.then(pill)) {
-                        Text(name, color = Doom.Titanium, fontSize = 11.sp, letterSpacing = 2.sp)
-                    }
-                }
-            }
             if (extra != null) {
                 Text(extra.name, color = Doom.Emerald, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
@@ -703,8 +682,8 @@ private class TapCount {
     var job: Job? = null
     var onCore = false
     var onRing = false
+    var inHeader = false
     var dx = 0f
-    var dy = 0f
 }
 
 /** The lab's view of where the ring and core are. */

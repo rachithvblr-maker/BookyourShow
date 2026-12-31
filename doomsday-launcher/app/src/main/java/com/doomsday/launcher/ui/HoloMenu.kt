@@ -41,11 +41,12 @@ fun HoloMenu(
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
-    val options = listOf(
+    val options = listOfNotNull(
         "EDIT APPS" to onEditApps,
         "Wallpaper" to onWallpaper,
         "SETTINGS" to onSettings,
-        "Switch Realm" to {
+        // Not offered while the evening curfew holds the Moon realm.
+        if (ThemeState.locked) null else "Switch Realm" to {
             onDismiss()
             ThemeState.switchRealm()
         }

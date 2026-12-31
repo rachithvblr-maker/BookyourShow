@@ -26,8 +26,8 @@ import com.doomsday.launcher.ui.panels.Chip
 import com.doomsday.launcher.ui.panels.Plain
 
 private val STEPS = listOf(
-    "Spin the ring" to "Swipe left or right across the ring to spin it. Swipe above or below the ring to open the side pages.",
-    "Two realms" to "Tap Switch Realm to move between them. Triple tap empty space for something bigger.",
+    "Spin the ring" to "Drag on the ring to spin it, or shake the phone to shuffle. Double tap the core to change its shape. Swipe left or right away from the ring for the side pages, and down from the top for notifications.",
+    "Two realms" to "Press and hold empty space to switch, from 8 AM to 6 PM. Moon Knight holds the night. Triple tap empty space for something bigger.",
     "Make it yours" to "Press and hold empty space for apps, settings and the Live Wallpaper."
 )
 

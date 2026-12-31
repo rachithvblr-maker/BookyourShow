@@ -38,7 +38,7 @@ class ChargingActivity : Activity() {
 
         val prefs = getSharedPreferences("doomsday", Context.MODE_PRIVATE)
         if (savedInstanceState == null && prefs.getBoolean("chargeSound", true)) {
-            if (moon) ChargeSound.playEgyptian(this) else ChargeSound.play(this)
+            if (moon) ChargeSoundPlayer.play(this) else ChargeSound.play(this)
         }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)

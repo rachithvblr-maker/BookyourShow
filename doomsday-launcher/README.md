@@ -56,3 +56,9 @@ Settings > Set collision time and alert. The planets collide at that time only, 
 Settings > Customization Studio holds sliders, gestures, icon packs, orbits, Focus Mode and backup.
 
 `debug.keystore` is a throwaway debug key kept here so updates install over older builds. Do not use it for store releases.
+
+## Night curfew, sounds and wheel shapes
+- From 6 PM to 8 AM the launcher stays in Moon Knight. Switch Realm returns at 8 AM.
+- Each realm has its own wheel click, start-up sound and charging sound. Volumes and mutes are under Settings > Sound.
+- Optional audio files: `res/raw/doomsday_theme.mp3`, `res/raw/egyptian_charge.mp3`.
+- Wheel shapes: orbital ring, helix arc, eclipse radar (double tap the core, or Settings > Wheel).

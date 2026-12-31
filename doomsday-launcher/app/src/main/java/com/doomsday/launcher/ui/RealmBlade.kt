@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.doomsday.launcher.audio.RealmSoundEngine
 
 /** A diagonal blade wipes the old realm away and uncovers the new one. */
 @Composable
@@ -26,6 +27,7 @@ fun RealmBlade() {
     LaunchedEffect(target) {
         progress.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
         ThemeState.commit(context, target)
+        RealmSoundEngine.realmChanged(context)
         progress.animateTo(2f, tween(340, easing = FastOutSlowInEasing))
         ThemeState.pending = null
     }
