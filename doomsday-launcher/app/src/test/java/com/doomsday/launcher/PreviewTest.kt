@@ -179,9 +179,16 @@ class PreviewTest {
             Extras.centerpiece = piece.name
             val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
             // The app list loads off the main thread.
-            repeat(60) {
-                ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+            val model = androidx.lifecycle.ViewModelProvider(controller.get())[LauncherViewModel::class.java]
+            var waits = 0
+            while (model.apps.isEmpty() && waits++ < 500) {
+                ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
                 Thread.sleep(20)
+            }
+            assertEquals(false, model.apps.isEmpty())
+            repeat(80) {
+                ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+                Thread.sleep(10)
             }
             val view = controller.get().window.decorView
             val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
