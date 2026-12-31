@@ -151,9 +151,25 @@ class PreviewTest {
     }
 
     /** Starts the real home screen in both realms, so a crash on launch shows up here. */
-    @Test(timeout = 180_000)
-    @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
-    fun home() {
+    @Test
+    fun moonOrbit() = wheel(ThemeMode.MOON_KNIGHT, Centerpiece.ORBITAL_RING)
+
+    @Test
+    fun moonHelix() = wheel(ThemeMode.MOON_KNIGHT, Centerpiece.HELIX_ARC)
+
+    @Test
+    fun moonRadar() = wheel(ThemeMode.MOON_KNIGHT, Centerpiece.ECLIPSE_RADAR)
+
+    @Test
+    fun doomOrbit() = wheel(ThemeMode.DOOMSDAY, Centerpiece.ORBITAL_RING)
+
+    @Test
+    fun doomHelix() = wheel(ThemeMode.DOOMSDAY, Centerpiece.HELIX_ARC)
+
+    @Test
+    fun doomRadar() = wheel(ThemeMode.DOOMSDAY, Centerpiece.ECLIPSE_RADAR)
+
+    private fun wheel(realm: ThemeMode, piece: Centerpiece) {
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("doomsday", 0).edit().putBoolean("boot", false).commit()
         // Stand-in apps, so the wheel has something on it.
@@ -170,13 +186,11 @@ class PreviewTest {
         }
         // Daytime, so the evening curfew does not refuse the Doomsday realm.
         RealmClock.hour = { 12 }
-        // A fresh screen for each realm and wheel shape.
-        val looks = ThemeMode.entries.flatMap { realm -> Centerpiece.entries.map { realm to it } }
-        val shots = looks.map { (realm, piece) ->
-            ThemeState.commit(context, realm)
-            Extras.load(context)
-            Extras.onboarded = true
-            Extras.centerpiece = piece.name
+        // One screen per test, as only a fresh environment redraws when the apps arrive.
+        ThemeState.commit(context, realm)
+        Extras.load(context)
+        Extras.onboarded = true
+        Extras.centerpiece = piece.name
             val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
             // The app list loads off the main thread.
             val model = androidx.lifecycle.ViewModelProvider(controller.get())[LauncherViewModel::class.java]
@@ -193,16 +207,12 @@ class PreviewTest {
                 Thread.sleep(10)
             }
             val view = controller.get().window.decorView
-            val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(shot))
-            controller.pause().stop().destroy()
-            shot
-        }
-        val out = Bitmap.createBitmap(shots.sumOf { it.width }, shots[0].height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        shots.forEachIndexed { i, shot -> canvas.drawBitmap(shot, (i * shots[0].width).toFloat(), 0f, null) }
+        val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(shot))
+        controller.pause().stop().destroy()
         val folder = File("build/previews").apply { mkdirs() }
-        File(folder, "home.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val name = "wheel-" + realm.name.lowercase() + "-" + piece.name.lowercase()
+        File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     /** Every Egyptian charging show, and the app doorway in both realms. */
