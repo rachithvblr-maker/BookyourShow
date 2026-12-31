@@ -152,21 +152,27 @@ class PreviewTest {
 
     /** Starts the real home screen in both realms, so a crash on launch shows up here. */
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
     fun moonOrbit() = wheel(ThemeMode.MOON_KNIGHT, Centerpiece.ORBITAL_RING)
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
     fun moonHelix() = wheel(ThemeMode.MOON_KNIGHT, Centerpiece.HELIX_ARC)
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
     fun moonRadar() = wheel(ThemeMode.MOON_KNIGHT, Centerpiece.ECLIPSE_RADAR)
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
     fun doomOrbit() = wheel(ThemeMode.DOOMSDAY, Centerpiece.ORBITAL_RING)
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
     fun doomHelix() = wheel(ThemeMode.DOOMSDAY, Centerpiece.HELIX_ARC)
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
     fun doomRadar() = wheel(ThemeMode.DOOMSDAY, Centerpiece.ECLIPSE_RADAR)
 
     private fun wheel(realm: ThemeMode, piece: Centerpiece) {
