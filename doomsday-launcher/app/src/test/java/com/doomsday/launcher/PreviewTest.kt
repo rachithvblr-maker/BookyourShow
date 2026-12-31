@@ -27,6 +27,7 @@ import com.doomsday.launcher.wallpaper.Worlds
 import com.doomsday.launcher.core.Extras
 import com.doomsday.launcher.ui.Centerpiece
 import com.doomsday.launcher.ui.RealmClock
+import org.robolectric.Shadows.shadowOf
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -155,6 +156,18 @@ class PreviewTest {
     fun home() {
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("doomsday", 0).edit().putBoolean("boot", false).commit()
+        // Stand-in apps, so the wheel has something on it.
+        val packages = shadowOf(context.packageManager)
+        listOf("Maps", "Photos", "Music", "Mail", "Clock", "Files", "Chat", "Video", "Notes", "Store").forEach { name ->
+            val component = android.content.ComponentName("com.demo." + name.lowercase(), "com.demo.$name")
+            packages.addActivityIfNotPresent(component)
+            packages.addIntentFilterForActivity(
+                component,
+                android.content.IntentFilter(android.content.Intent.ACTION_MAIN).apply {
+                    addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                }
+            )
+        }
         // Daytime, so the evening curfew does not refuse the Doomsday realm.
         RealmClock.hour = { 12 }
         // A fresh screen for each realm and wheel shape.
@@ -165,7 +178,11 @@ class PreviewTest {
             Extras.onboarded = true
             Extras.centerpiece = piece.name
             val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-            repeat(60) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS) }
+            // The app list loads off the main thread.
+            repeat(60) {
+                ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+                Thread.sleep(20)
+            }
             val view = controller.get().window.decorView
             val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(shot))
