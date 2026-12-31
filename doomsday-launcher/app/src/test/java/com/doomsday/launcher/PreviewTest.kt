@@ -258,4 +258,18 @@ class PreviewTest {
         ThemeState.commit(context, ThemeMode.DOOMSDAY)
         assertEquals(ThemeMode.DOOMSDAY, ThemeState.mode)
     }
+
+    @Test
+    fun assistant() {
+        val context = RuntimeEnvironment.getApplication()
+        val tried = mutableListOf<String?>()
+        val second = com.doomsday.launcher.core.Assistant.open(context) {
+            tried += it.action
+            if (tried.size == 1) throw SecurityException()
+        }
+        assertEquals(true, second)
+        assertEquals(listOf<String?>("android.intent.action.VOICE_COMMAND", "android.intent.action.ASSIST"), tried)
+        val none = com.doomsday.launcher.core.Assistant.open(context) { throw android.content.ActivityNotFoundException() }
+        assertEquals(false, none)
+    }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalContext
+import com.doomsday.launcher.core.Assistant
 import com.doomsday.launcher.core.Extras
 import com.doomsday.launcher.core.backup.Backup
 import com.doomsday.launcher.core.gestures.GestureAction
@@ -257,7 +258,7 @@ fun LauncherRoot(viewModel: LauncherViewModel) {
         when (Extras.quickAction) {
             "FLASHLIGHT" -> Torch.toggle(view.context)
             "CAMERA" -> view.context.safeStart(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
-            "ASSISTANT" -> view.context.safeStart(Intent(Intent.ACTION_VOICE_COMMAND))
+            "ASSISTANT" -> Assistant.open(view.context)
             else -> viewModel.apps.filter { it.key !in prefs.hidden && !Extras.focused(it.key) }
                 .randomOrNull()?.let { launch(it) }
         }
