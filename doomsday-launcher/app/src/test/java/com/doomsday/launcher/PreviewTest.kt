@@ -182,11 +182,13 @@ class PreviewTest {
             val model = androidx.lifecycle.ViewModelProvider(controller.get())[LauncherViewModel::class.java]
             var waits = 0
             while (model.apps.isEmpty() && waits++ < 500) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
                 ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
                 Thread.sleep(20)
             }
             assertEquals(false, model.apps.isEmpty())
             repeat(80) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
                 ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
                 Thread.sleep(10)
             }
